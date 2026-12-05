@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ERP DeRE · Simulador</title>
+<style>
+/* VOICE: ferramenta fiscal de trabalho, precisa e calma, como um módulo de ERP bem feito.
+   IDEA: o livro de apuração da DeRE: da conta contábil ao evento XML e ao recibo.
+   PICTURE: a faixa do topo mostra o tributo da competência e o caminho receita → base → tributo.
+   COLOUR and TYPE: céu #4fb3e8 em campo cheio, tinta #10223a, laranja #ff7a1a só no que exige ação; fonte do sistema, sem dependência externa.
+   LAYOUT: faixa de resultado, navegação em abas roláveis, painéis em uma coluna no celular e duas no desktop. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f8fc,#0b1726);--card:light-dark(#ffffff,#10223a);--ink:light-dark(#10223a,#e6f0fa);--mut:light-dark(#52647b,#9db2c8);--line:light-dark(#d9e4ee,#22395a);--soft:light-dark(#eaf3fb,#132b47);--band:light-dark(#4fb3e8,#14406a);--bandInk:light-dark(#082038,#eef7ff);--or:#ff7a1a;--orInk:light-dark(#a84400,#ffb27a);--ok:light-dark(#0b7566,#5fd6bd);--okBg:light-dark(#e2f5f1,#123d3a);--er:light-dark(#b3261e,#ff9b91);--erBg:light-dark(#fdecea,#4a1f22);--peBg:light-dark(#fff1e5,#43301d);--cbs:light-dark(#1f6fb2,#69b8f0);--uf:light-dark(#ff7a1a,#ff9b52);--mun:light-dark(#10223a,#d7e6f5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-weight:650;letter-spacing:-.01em;line-height:1.1;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+.mut{color:var(--mut)}.sm{font-size:13px}.hide{display:none!important}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.band{background:var(--band);color:var(--bandInk);padding:14px max(4vw,14px) 18px}
+.top{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between;max-width:1240px;margin:0 auto}
+.brand{display:flex;gap:10px;align-items:center}.brand b{font-weight:700;font-size:18px;line-height:1}
+.brand svg{flex:none}
+.simpick{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.band select{width:auto;max-width:280px;min-height:44px}
+@media(max-width:600px){.simpick{display:grid;grid-template-columns:minmax(0,1fr) auto;width:100%}.simpick #selSim{grid-column:1/-1;max-width:none;width:100%}.simpick #selComp{max-width:none;width:100%}}
+.band select,.band .btn{background:color-mix(in srgb,var(--bandInk) 10%,transparent);border:1px solid color-mix(in srgb,var(--bandInk) 30%,transparent);color:var(--bandInk)}
+.band select option{color:#10223a;background:#fff}
+.hero{max-width:1240px;margin:14px auto 0;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;align-items:end}
+.hero .k{font-size:14px;opacity:.85}.hero .big{font-weight:700;font-size:clamp(34px,6vw,52px);line-height:1.02;letter-spacing:-.02em;margin:4px 0 6px;white-space:nowrap}
+.hero .sub{font-size:14px;opacity:.9}
+.flow{display:grid;gap:6px}
+.flow .r{display:grid;grid-template-columns:7.5em minmax(0,1fr) 5.8em;gap:8px;align-items:center;font-size:13px}
+.flow .bar{height:12px;border-radius:6px;background:color-mix(in srgb,var(--bandInk) 14%,transparent);overflow:hidden}
+.flow .bar i{display:block;height:100%;border-radius:6px;background:var(--bandInk)}
+.flow .r.t .bar i{background:var(--or)}
+.split{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;font-size:13px;line-height:1.4;background:var(--soft);color:var(--ink);white-space:nowrap}
+.band .chip{background:color-mix(in srgb,var(--bandInk) 12%,transparent);color:var(--bandInk)}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+.save{font-size:13px;opacity:.85}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="band" id="band">
+  <div class="top">
+    <div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="2" y="4" width="26" height="22" rx="4" fill="currentColor" opacity=".16"/><path d="M8 11h14M8 15h10M8 19h7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="22" cy="20" r="4" fill="#ff7a1a"/></svg><b>ERP DeRE</b><span class="save" id="saveSt">Carregando…</span></div>
+    <div class="simpick">
+      <select id="selSim" aria-label="Simulação"></select>
+      <select id="selComp" aria-label="Competência"></select>
+      <button class="btn" id="btnNovaComp" type="button">+ Mês</button>
+    </div>
+  </div>
+  <div class="hero" id="hero"><div><div class="k">Abrindo o simulador…</div><div class="big">R$ 0,00</div></div></div>
+</header>
+
+<style>
+nav.tabs{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line)}
+nav.tabs .in{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;max-width:1240px;margin:0 auto;padding:0 max(4vw,10px)}
+nav.tabs .in::-webkit-scrollbar{display:none}
+nav.tabs a{flex:none;display:flex;align-items:center;gap:6px;padding:0 12px;min-height:48px;color:var(--mut);text-decoration:none;font-weight:500;font-size:15px;border-bottom:3px solid transparent}
+nav.tabs a[aria-current=page]{color:var(--ink);border-bottom-color:var(--or)}
+nav.tabs a .cnt{background:var(--or);color:#fff;border-radius:999px;font-size:11px;padding:0 6px;line-height:18px}
+main{max-width:1240px;margin:0 auto;padding:18px max(4vw,12px) 60px}
+.vh{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;justify-content:space-between;margin:6px 0 14px}
+.vh h2{font-size:clamp(24px,3.4vw,32px)}.vh p{margin:4px 0 0;color:var(--mut);max-width:70ch}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media(max-width:900px){.grid,.grid3{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h3{font-size:19px;margin-bottom:10px}.card>p:first-child{margin-top:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:500;white-space:nowrap;text-decoration:none}
+.btn.pri{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.btn.act{background:var(--or);color:#fff;border-color:var(--or)}
+.btn.dng{color:var(--er);border-color:color-mix(in srgb,var(--er) 45%,transparent)}
+.btn.sm{min-height:36px;padding:0 10px;font-size:14px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fld{display:grid;gap:4px;margin-bottom:12px}.fld>span{font-size:13px;color:var(--mut);font-weight:500}
+input[type=text],input[type=date],input[type=number],select,textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);font-size:16px}
+textarea{min-height:120px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+input.num{text-align:right;font-variant-numeric:tabular-nums}
+input:disabled,select:disabled{background:var(--soft);color:var(--mut)}
+.f2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.f3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px}
+@media(max-width:600px){.f2,.f3{grid-template-columns:minmax(0,1fr)}}
+.chk{display:flex;gap:10px;align-items:flex-start;padding:8px 0;cursor:pointer}.chk input{width:22px;height:22px;flex:none;margin:1px 0 0}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-weight:600;color:var(--mut);font-size:13px;text-align:left}
+th,td{padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+td input.num{min-height:40px;max-width:170px;margin-left:auto;display:block}
+.b{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:600;white-space:nowrap}
+.b.ok{background:var(--okBg);color:var(--ok)}.b.er{background:var(--erBg);color:var(--er)}.b.pe{background:var(--peBg);color:var(--orInk)}.b.na{background:var(--soft);color:var(--mut)}
+.note{border-left:4px solid var(--or);background:var(--peBg);padding:10px 12px;border-radius:8px;font-size:14px;margin:10px 0}
+.note.inf{border-color:var(--sky,#4fb3e8);background:var(--soft)}.note.err{border-color:var(--er);background:var(--erBg)}.note.okk{border-color:var(--ok);background:var(--okBg)}
+.list{display:grid;gap:8px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.item .t{font-weight:600}.item .d{font-size:13px;color:var(--mut)}
+.item.click{cursor:pointer}.item.click:hover{border-color:var(--mut)}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;font-size:14px}.kv .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.kv .full{grid-column:1/-1}
+.kv .tt{font-weight:700;border-top:1px solid var(--line);padding-top:6px}
+.bars{display:flex;gap:10px;align-items:flex-end;height:210px;padding-top:12px;overflow-x:auto}
+.bars .col{flex:1 0 46px;max-width:120px;display:flex;flex-direction:column;align-items:stretch;gap:6px;height:100%;cursor:pointer;background:none;border:0;padding:0}
+.bars .stk{flex:1;display:flex;flex-direction:column;justify-content:flex-end;border-radius:6px;overflow:hidden}
+.bars .stk i{display:block}.bars .lb{font-size:12px;color:var(--mut);text-align:center;white-space:nowrap}
+.bars .col[aria-pressed=true] .lb{color:var(--ink);font-weight:700}
+.bars .v{font-size:11px;text-align:center;white-space:nowrap;color:var(--mut)}
+.leg{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-top:8px}
+.memo{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:14px}
+.memo .s{color:var(--mut)}.memo .eq{font-weight:700;border-top:1px solid var(--line);padding-top:4px}.memo>.eq+.eq{border-top:0}
+.memo .lg{grid-column:1/-1;font-size:12px;color:var(--mut);margin-top:-2px}
+.ev{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
+.ev:last-child{border-bottom:0}.ev .code{font:600 14px/1 ui-monospace,Menlo,monospace;background:var(--soft);padding:6px 8px;border-radius:8px}
+.ev .act{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+@media(max-width:600px){.ev{grid-template-columns:auto minmax(0,1fr)}.ev .act{grid-column:1/-1;justify-content:flex-start}}
+.oc{font-size:13px;margin:4px 0 0;padding-left:18px}.oc li{margin:2px 0}
+.tag{font-size:11px;font-weight:600;padding:1px 6px;border-radius:5px;background:var(--soft);color:var(--mut);white-space:nowrap}
+.tag.w{background:var(--peBg);color:var(--orInk)}
+.modal{position:fixed;inset:0;z-index:20;background:rgba(6,16,30,.55);display:flex;align-items:flex-end;justify-content:center;padding:0}
+.modal .box{background:var(--card);width:min(720px,100%);max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 18px 24px}
+@media(min-width:700px){.modal{align-items:center;padding:20px}.modal .box{border-radius:18px}}
+.modal .mh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.modal .mh h3{font-size:21px}
+.modal pre{background:var(--soft);border-radius:10px;padding:12px;font-size:12px;line-height:1.45;max-height:60vh;margin:0}
+.x{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:20px;line-height:1}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:30;background:var(--ink);color:var(--card);padding:10px 16px;border-radius:12px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:92vw}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{border:0;background:var(--card);min-height:40px;padding:0 12px;cursor:pointer}.seg button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.tpl{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.tpl button{text-align:left;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px;cursor:pointer;min-height:90px}
+.tpl button[aria-pressed=true]{border-color:var(--or);box-shadow:0 0 0 2px var(--or) inset}
+.tpl b{display:block;font-weight:600;margin-bottom:4px}.tpl span{font-size:13px;color:var(--mut)}
+.man{max-width:820px}.man section{margin-bottom:14px}.man ol,.man ul{padding-left:20px;margin:8px 0}.man li{margin:6px 0}.man p{margin:8px 0}
+.foot{font-size:12px;color:var(--mut);max-width:1240px;margin:0 auto;padding:0 max(4vw,12px) 30px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;white-space:normal;color:var(--mut);font-size:12px}.stack td:empty{display:none}.stack tr.sh td,.stack tr.tot td{padding-inline-start:0}.stack tr.sh td::before,.stack tr.tot td::before{content:none}.stack tr.tot{grid-template-columns:minmax(0,1fr) auto;display:grid}.stack td input.num{margin-left:0}.stack tr.tot td{border-top:0}}
+</style>
+<nav class="tabs" aria-label="Módulos"><div class="in" id="tabs"></div></nav>
+<main id="main" aria-live="polite"><p class="mut">Carregando o ERP…</p></main>
+<p class="foot">Simulador educacional da DeRE (Declaração de Regimes Específicos do IBS e da CBS), com regras da LC 214/2025 e leiaute simplificado do Manual da DeRE. Nada é transmitido: protocolos, recibos e retornos são gerados pelo próprio simulador. Códigos marcados “a conferir” ou “provisório” precisam ser confirmados nas tabelas oficiais antes de qualquer uso real.</p>
+<div id="modal"></div>
+<div id="toast" class="toast hide" role="status"></div>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const t=c.closest('table');c.dataset.l=(t&&t.tHead&&t.tHead.rows[0]&&t.tHead.rows[0].cells[i])?t.tHead.rows[0].cells[i].textContent:''}}).observe(document,{childList:true,subtree:true})</script>
+<script>
+{
+// ===================== TABELAS E DADOS DE REFERÊNCIA =====================
+const ATIV = [
+ ['01A','Operações de crédito','fin'],['02A','Câmbio','fin'],['03A','Títulos e valores mobiliários','fin'],['04A','Securitização','fin'],['05A','Faturização (factoring)','fin'],
+ ['06A','Arrendamento mercantil operacional','fin'],['06B','Arrendamento mercantil financeiro','fin'],['07A','Administração de consórcio','fin'],['08A','Gestão e administração de recursos','fin'],
+ ['09A','Credenciadora (arranjos de pagamento)','fin'],['09B','Instituidor de arranjo','fin'],['09C','Emissor de cartões','fin'],['09D','Administração de fidelização','fin'],['09E','Programa próprio de fidelização','fin'],['09F','Vale-refeição e similares','fin'],['09Z','Outros participantes de arranjos','fin'],
+ ['10A','Mercados organizados e infraestruturas','fin'],['11A','Seguros: ramos elementares e pessoas sem sobrevivência','fin'],['11B','Seguros de pessoas com sobrevivência','fin'],['12A','Resseguros','fin'],
+ ['13A','Previdência complementar aberta','fin'],['13B','Previdência complementar fechada','fin'],['14A','Capitalização','fin'],['15A','Intermediação','fin'],['16A','Serviços de ativos virtuais','fin'],['17A','Proteção patrimonial mutualista','fin'],
+ ['S01','Seguradora especializada em saúde (art. 234, I)','saude'],['S02','Administradora de benefícios (art. 234, II)','saude'],['S03','Cooperativa operadora de planos (art. 234, III)','saude'],['S04','Cooperativa de seguro saúde (art. 234, IV)','saude'],
+ ['S05','Demais operadoras: medicina de grupo, odontologia, filantropia (art. 234, V)','saude'],['S06','Plano de assistência funerária (art. 236)','saude'],['S07','Plano de assistência à saúde animal (art. 243)','saude'],
+ ['P01','Loterias (art. 244)','prog'],['P02','Apostas de quota fixa (art. 244)','prog'],['P03','Turfe e demais prognósticos (art. 244)','prog'],['P04','Fantasy sport (art. 244)','prog']
+];
+const REGS = {fin:{nome:'Serviços financeiros',reg:'1',tab:'Tabela 21',art:'LC 214, arts. 181 a 233'},saude:{nome:'Planos de assistência à saúde',reg:'2',tab:'Tabela 31 (códigos ilustrativos)',art:'LC 214, arts. 234 a 243'},prog:{nome:'Concursos de prognósticos',reg:'3',tab:'código ilustrativo',art:'LC 214, arts. 244 a 250'}};
+const RFAT = {fin:'Serviços financeiros',saude:'Saúde humana',funer:'Plano funerário',animal:'Saúde animal',prog:'Prognósticos'};
+
+// Catálogo de bases de cálculo (codBC). t: m = margem (receitas − deduções), p = preço. cr: crédito do adquirente.
+const CAT0 = [
+ ['1005','Crédito, câmbio e TVM – margem, com ISS','fin','m',1,1,'sim',['cred'],'arts. 192, 194 e 233',1],
+ ['1010','Crédito, câmbio e TVM – margem, sem ISS','fin','m',0,1,'sim',['cred'],'arts. 192, 194 e 233',1],
+ ['1015','Crédito, câmbio e TVM – preço, com ISS','fin','p',1,0,'sim',['preco'],'arts. 198 e 233',1],
+ ['1020','Crédito, câmbio e TVM – preço, sem ISS','fin','p',0,0,'sim',['preco'],'arts. 198 e 233',1],
+ ['1205','Securitização – preço, com ISS','fin','p',1,0,'sim',['preco'],'arts. 193, 198 e 233',1],
+ ['1210','Securitização – preço, sem ISS','fin','p',0,0,'sim',['preco'],'arts. 193, 198 e 233',1],
+ ['1215','Securitização – margem, com ISS','fin','m',1,1,'sim',['antec'],'arts. 193, 196 e 233',1],
+ ['1220','Securitização – margem, sem ISS','fin','m',0,1,'sim',['antec'],'arts. 193, 196 e 233',1],
+ ['1225','Faturização – preço, com ISS','fin','p',1,0,'sim',['preco'],'arts. 193, 198 e 233',1],
+ ['1230','Faturização – preço, sem ISS','fin','p',0,0,'sim',['preco'],'arts. 193, 198 e 233',1],
+ ['1235','Faturização – margem, com ISS','fin','m',1,1,'sim',['antec'],'arts. 193, 196 e 233',1],
+ ['1240','Faturização – margem, sem ISS','fin','m',0,1,'sim',['antec'],'arts. 193, 196 e 233',1],
+ ['1410','Arrendamento mercantil – com ISS (grupo 1410–1640, a conferir)','fin','m',1,1,'sim',['arrend'],'arts. 201 a 203 e 233',0],
+ ['1420','Arrendamento mercantil – sem ISS (grupo 1410–1640, a conferir)','fin','m',0,1,'sim',['arrend'],'arts. 201 a 203 e 233',0],
+ ['1805','Administração de consórcio – com ISS','fin','m',1,1,'sim',['preco'],'arts. 204 a 206 e 233',1],
+ ['1810','Administração de consórcio – sem ISS','fin','m',0,1,'sim',['preco'],'arts. 204 a 206 e 233',1],
+ ['2005','Gestão de recursos – com ISS (grupo 2005–2020, a conferir)','fin','p',1,0,'nao',['preco'],'arts. 207 a 211 e 233',0],
+ ['2010','Gestão de recursos – sem ISS (grupo 2005–2020, a conferir)','fin','p',0,0,'nao',['preco'],'arts. 207 a 211 e 233',0],
+ ['2405','Arranjos de pagamento – com ISS (grupo 2405–2460, a conferir)','fin','p',1,0,'sim',['arranjo'],'arts. 214, 218 e 233',0],
+ ['2410','Arranjos de pagamento – sem ISS (grupo 2405–2460, a conferir)','fin','p',0,0,'sim',['arranjo'],'arts. 214, 218 e 233',0],
+ ['2505','Antecipação de recebíveis de arranjos – com ISS','fin','m',1,1,'sim',['antec'],'arts. 219 e 233',1],
+ ['2510','Antecipação de recebíveis de arranjos – sem ISS','fin','m',0,1,'sim',['antec'],'arts. 219 e 233',1],
+ ['2605','Programas de fidelização – com ISS','fin','m',1,1,'nao',['preco'],'arts. 219-A e 233',1],
+ ['2610','Programas de fidelização – sem ISS','fin','m',0,1,'nao',['preco'],'arts. 219-A e 233',1],
+ ['2805','Mercados organizados e infraestruturas – com ISS','fin','p',1,0,'sim',['preco'],'arts. 220 a 222 e 233',1],
+ ['2810','Mercados organizados e infraestruturas – sem ISS','fin','p',0,0,'sim',['preco'],'arts. 220 a 222 e 233',1],
+ ['3010','Seguros – ramos elementares e pessoas sem sobrevivência (grupo 3005–3030, a conferir)','fin','m',0,1,'prop',['seguro'],'arts. 223 e 233',0],
+ ['3210','Previdência e seguros com sobrevivência (grupo 3205–3220, a conferir)','fin','m',0,1,'nao',['seguro'],'arts. 224, 226 e 233',0],
+ ['3410','Capitalização (3405/3410, a conferir)','fin','m',0,1,'prop',['seguro'],'arts. 225 e 233',0],
+ ['3605','Intermediação de seguros, previdência e capitalização (grupo 3605–3640, a conferir)','fin','p',1,0,'sim',['preco'],'arts. 228 e 233',0],
+ ['9905','Ativos virtuais – código provisório do simulador','fin','p',1,0,'sim',['preco'],'arts. 229, 230 e 233',0],
+ ['5010','Planos de assistência à saúde (5010 a 5050, a conferir)','saude','m',0,0,'prop',['saude'],'arts. 235, 237 e 238',0],
+ ['5030','Planos de assistência funerária (a conferir)','funer','m',0,0,'nao',['saude'],'arts. 236 e 237',0],
+ ['5050','Planos de assistência à saúde animal (a conferir)','animal','m',0,0,'nao',['saude'],'art. 243',0],
+ ['6005','Concursos de prognósticos – código provisório do simulador','prog','m',0,0,'nao',['prog'],'arts. 245 a 247',0]
+];
+const mkCat = r => ({c:r[0],d:r[1],r:r[2],t:r[3],iss:!!r[4],gd:!!r[5],cr:r[6],k:r[7],art:r[8],ok:!!r[9],aliq:''});
+
+const KIND = {
+ cred:{ev:'D-2211',nome:'Operação de crédito ou TVM',tag:'evtOperCredTVM',tagOk:0,cpo:[['principal','Principal (não é receita)'],['juros','Juros e encargos do período'],['selic','Parcela equivalente à Selic']],moeda:1},
+ antec:{ev:'D-2221',nome:'Antecipação de recebíveis',tag:'evtAntecReceb',tagOk:1,cpo:[['face','Valor de face'],['dias','Prazo (dias)'],['desagio','Deságio / desconto'],['curva','Parcela da curva DI pelo prazo']],moeda:1},
+ preco:{ev:'D-2201',nome:'Serviço remunerado por preço',tag:'evtServRemPreco',tagOk:1,cpo:[['valor','Valor cobrado'],['iss','ISS destacado (vazio = automático)']]},
+ arrend:{ev:'D-2231',nome:'Arrendamento mercantil',tag:'evtArrendMerc',tagOk:0,cpo:[['valor','Contraprestação paga'],['iss','ISS destacado (vazio = automático)']]},
+ arranjo:{ev:'D-2241',nome:'Arranjo de pagamento',tag:'evtArranjoPag',tagOk:0,cpo:[['valor','Remuneração bruta (MDR, aluguel, tarifas)'],['iss','ISS destacado (vazio = automático)']]},
+ seguro:{ev:'D-2251',nome:'Seguro, previdência ou capitalização',tag:'evtSegPrevCap',tagOk:0,cpo:[['valor','Prêmio ou contribuição recebida']]},
+ saude:{ev:'D-3201',nome:'Plano de assistência à saúde',tag:'evtPlAssistSaude',tagOk:1,cpo:[['valor','Contraprestação recebida']],emp:1},
+ prog:{ev:'D-4201',nome:'Concurso de prognósticos',tag:'evtPrognosticos',tagOk:0,cpo:[['valor','Arrecadação'],['premios','Prêmios pagos'],['destin','Destinações obrigatórias']],modal:1}
+};
+const TPADQ = {PJR:'PJ no regime regular',PJS:'PJ no Simples Nacional',PF:'Pessoa física',EXT:'Residente no exterior',NI:'Não identificado'};
+
+const ANOS = [2026,2027,2028,2029,2030,2031,2032,2033];
+function defPar(){return {
+ anos:{2026:{cbs:0.9,uf:0.1,mun:0,fin:1,red:0,teste:1},2027:{cbs:11.2,uf:0.05,mun:0.05,fin:10.85,red:2},2028:{cbs:11.2,uf:0.05,mun:0.05,fin:10.85,red:2},
+  2029:{cbs:11.3,uf:1.4,mun:0.3,fin:11,red:1.8},2030:{cbs:11.3,uf:2.8,mun:0.6,fin:11.15,red:1.6},2031:{cbs:11.3,uf:4.2,mun:0.9,fin:11.3,red:1.4},2032:{cbs:11.3,uf:5.6,mun:1.2,fin:11.5,red:1.2},2033:{cbs:11.3,uf:14,mun:3,fin:12.5,red:0}},
+ fat:{saude:0.4,funer:0.4,animal:0.7,prog:1},fatTeste:1,bloco:7,prazoBloco:7,blocoArr:5,prazoArr:5,diaMensal:15,bcnMeses:60,
+ cat:CAT0.map(mkCat)};}
+
+// ===================== MODELOS DE SIMULAÇÃO =====================
+// conta: [cCta, nome, cat(S|rec|trans|ded|nd), codBC, codTrib, flags(d=D-1121, a=D-1106), valores por mês]
+const TPL = [
+{id:'banco',nome:'Banco múltiplo',sub:'Crédito, câmbio e TVM; tarifas; correspondentes com D-1121',reg:'fin',ativ:['01A','02A','03A'],ref:'COSIF',razao:'Banco Horizonte S.A.',cnpj:'112223330001',mun:'3550308',uf:'SP',iss:5,comps:['2027-01','2027-02'],
+ contas:[['7','Contas de resultado credoras','S'],['7.1','Rendas operacionais','S'],
+  ['7.1.1.10','Rendas de operações de crédito','rec','1010','','',[18400000,18950000]],['7.1.1.20','Rendas de câmbio','rec','1010','','',[2150000,1980000]],
+  ['7.1.1.30','Rendas de títulos e valores mobiliários','rec','1010','','',[3900000,4120000]],['7.1.1.40','Recuperação de créditos baixados (art. 186)','rec','1010','','',[380000,295000]],
+  ['7.1.7.10','Rendas de tarifas de operações financeiras','rec','1015','','',[1250000,1310000]],
+  ['8','Contas de resultado devedoras','S'],['8.1','Despesas operacionais','S'],
+  ['8.1.1.10','Despesas de captação (art. 192, I)','ded','1010','','',[9800000,10150000]],['8.1.1.20','Despesas de câmbio (art. 192, II)','ded','1010','','',[1320000,1190000]],
+  ['8.1.1.30','Perdas com TVM (art. 192, III)','ded','1010','','',[640000,410000]],['8.1.1.40','Encargos de dívida própria (art. 192, IV)','ded','1010','','',[410000,415000]],
+  ['8.1.1.50','Perdas com créditos (art. 192, V)','ded','1010','','',[2900000,3350000]],['8.1.1.60','Correspondentes, assessores e consultores (art. 192, VI)','ded','1010','','d',[260000,268000]],
+  ['8.1.7.10','Despesas administrativas (não dedutíveis, art. 187)','nd','','','',[3100000,3180000]]],
+ adqs:[['IN','Indústria Norte S.A.','908070600001','PJR'],['CS','Comércio Sul Ltda.','807060500001','PJS'],['AL','Agro Leste Ltda.','706050400001','PJR'],['CO','Construtora Oeste S.A.','605040300001','PJR']],
+ ops:[[0,4,'IN','cred','1010',{principal:2000000,juros:38000,selic:19600}],[0,9,'CS','cred','1010',{principal:450000,juros:13950,selic:4410}],
+  [0,16,'AL','cred','1010',{principal:1200000,juros:9600,selic:11760,moeda:1}],[0,23,'CO','cred','1010',{principal:3500000,juros:61250,selic:34300}],
+  [0,4,'IN','preco','1015',{valor:12000}],[0,23,'CO','preco','1015',{valor:18500}],
+  [1,8,'IN','cred','1010',{principal:2000000,juros:36500,selic:18900}],[1,19,'CO','cred','1010',{principal:3500000,juros:58800,selic:33100}],[1,19,'CO','preco','1015',{valor:9800}]],
+ docs:[['Correspondente Alfa Serviços Ltda.','121314150001','NFS-e','2027-01-05',180000,180000,'8.1.1.60',{0:150000,1:30000}],
+  ['Correspondente Beta Ltda.','131415160001','NFS-e','2027-01-12',120000,120000,'8.1.1.60',{0:110000,1:10000}],
+  ['Correspondente Gama Promotora Ltda.','141516170001','NFS-e','2027-02-03',240000,240000,'8.1.1.60',{1:228000}]]},
+{id:'factoring',nome:'Factoring',sub:'Deságio, ad valorem e base negativa em fevereiro',reg:'fin',ativ:['05A'],ref:'SPED',razao:'Fomento Paulista Ltda.',cnpj:'234567890001',mun:'3550308',uf:'SP',iss:5,comps:['2027-01','2027-02','2027-03'],
+ contas:[['3','Receitas','S'],['3.1','Receitas de fomento mercantil','S'],
+  ['3.1.01','Deságio sobre direitos creditórios','rec','1240','110221101','',[612000,540000,571000]],
+  ['3.1.02','Deságio de contratos em transição (só IBS)','trans','1240','110221401','',[38700,0,0]],
+  ['3.1.03','Ad valorem e tarifas','rec','1225','110222101','',[46000,41000,44000]],
+  ['4','Despesas','S'],['4.1','Despesas de fomento','S'],
+  ['4.1.01','Despesas de captação','ded','1240','411021121','',[168000,175000,171000]],
+  ['4.1.02','Perdas no recebimento de créditos','ded','1240','411022111','',[41500,410000,20000]],
+  ['4.1.09','Despesas administrativas (não dedutíveis)','nd','','411022189','',[95000,93000,97000]]],
+ adqs:[['VALE','Metalúrgica Vale Ltda.','334445550001','PJR'],['AURORA','Têxtil Aurora S.A.','445556660001','PJR'],['RIO','Distribuidora Rio Claro Ltda.','556667770001','PJR'],['SERRA','Agro Serra Verde Ltda.','667778880001','PJS']],
+ ops:[[0,5,'VALE','antec','1240',{face:250000,dias:45,desagio:12000,curva:3950}],[0,5,'VALE','preco','1225',{valor:1400}],
+  [0,5,'AURORA','antec','1240',{face:180000,dias:30,desagio:5220,curva:1890}],[0,5,'AURORA','preco','1225',{valor:1050}],
+  [0,6,'RIO','antec','1240',{face:95000,dias:60,desagio:6650,curva:2004.5}],[0,6,'RIO','preco','1225',{valor:625}],
+  [0,7,'VALE','antec','1240',{face:120000,dias:30,desagio:3720,curva:1260}],[0,7,'VALE','preco','1225',{valor:750}],
+  [0,7,'SERRA','antec','1240',{face:310000,dias:90,desagio:27900,curva:9858}],[0,7,'SERRA','preco','1225',{valor:1700}],
+  [1,10,'VALE','antec','1240',{face:200000,dias:30,desagio:6000,curva:2040}],[1,18,'RIO','antec','1240',{face:140000,dias:60,desagio:9520,curva:2954}],
+  [2,3,'AURORA','antec','1240',{face:160000,dias:45,desagio:7200,curva:2512}],[2,24,'SERRA','antec','1240',{face:280000,dias:60,desagio:17360,curva:5852}]],
+ docs:[]},
+{id:'securit',nome:'Securitizadora',sub:'Deságio, despesas de securitização com D-1121',reg:'fin',ativ:['04A'],ref:'SPED',razao:'Alfa Securitizadora S.A.',cnpj:'356789120001',mun:'3304557',uf:'RJ',iss:5,comps:['2027-01'],
+ contas:[['3','Receitas','S'],['3.1.01','Deságio na aquisição de direitos creditórios','rec','1220','','',[1900000]],['3.1.02','Taxa de administração do patrimônio separado','rec','1205','','',[180000]],
+  ['4','Despesas','S'],['4.1.01','Despesas de captação (CRI e CRA)','ded','1220','','',[950000]],['4.1.02','Despesas de securitização: custódia, agente fiduciário, rating','ded','1220','','d',[210000]],
+  ['4.1.03','Perdas a valor de mercado','ded','1220','','',[120000]],['4.1.09','Despesas administrativas (não dedutíveis)','nd','','','',[160000]]],
+ adqs:[['IMB','Incorporadora Mar Azul S.A.','212223240001','PJR'],['AGR','Cooperativa Agro Vale','232425260001','PJR']],
+ ops:[[0,6,'IMB','antec','1220',{face:12000000,dias:360,desagio:1150000,curva:1080000}],[0,20,'AGR','antec','1220',{face:8500000,dias:240,desagio:750000,curva:520000}],[0,20,'IMB','preco','1205',{valor:180000}]],
+ docs:[['Fiduciária Confiança DTVM','242526270001','NFS-e','2027-01-10',90000,90000,'4.1.02',{0:90000}],['Custódia Brasil S.A.','252627280001','NFS-e','2027-01-15',70000,70000,'4.1.02',{0:70000}],['Rating Andes Ltda.','262728290001','NFS-e','2027-01-22',50000,50000,'4.1.02',{0:50000}]]},
+{id:'leasing',nome:'Arrendamento mercantil',sub:'Leasing financeiro e operacional; crédito do arrendatário',reg:'fin',ativ:['06A','06B'],ref:'COSIF',razao:'Arrendadora Atlântico S.A.',cnpj:'367890230001',mun:'3550308',uf:'SP',iss:5,comps:['2027-01'],
+ contas:[['7','Contas de resultado credoras','S'],['7.1.3.10','Rendas de arrendamento financeiro','rec','1410','','',[3400000]],['7.1.3.20','Rendas de arrendamento operacional','rec','1410','','',[600000]],
+  ['8','Contas de resultado devedoras','S'],['8.1.3.10','Despesas de captação proporcionais (art. 201, II)','ded','1410','','',[1450000]],['8.1.3.20','Despesas de arrendamento proporcionais (art. 201, II)','ded','1410','','',[380000]],
+  ['8.1.7.10','Despesas administrativas (não dedutíveis)','nd','','','',[290000]]],
+ adqs:[['TR','Transportadora Rápida Ltda.','313233340001','PJR'],['HO','Hospital Bom Jesus','323334350001','PJR'],['MA','Maria Aparecida Souza','12345678909','PF']],
+ ops:[[0,5,'TR','arrend','1410',{valor:185000}],[0,12,'HO','arrend','1410',{valor:96000}],[0,20,'MA','arrend','1410',{valor:4200}]],docs:[]},
+{id:'consorcio',nome:'Administradora de consórcio',sub:'Taxa de administração; intermediação de cotas',reg:'fin',ativ:['07A'],ref:'COSIF',razao:'Consórcio Nacional Horizonte Ltda.',cnpj:'378901340001',mun:'3505708',uf:'SP',iss:2,comps:['2027-01'],
+ contas:[['7','Contas de resultado credoras','S'],['7.1.5.10','Taxa de administração','rec','1805','','',[2400000]],['7.1.5.20','Multas, juros e tarifas','rec','1805','','',[150000]],
+  ['8','Contas de resultado devedoras','S'],['8.1.5.10','Intermediação de cotas (art. 204, § 1º)','ded','1805','','d',[380000]],['8.1.7.10','Despesas administrativas (não dedutíveis)','nd','','','',[640000]]],
+ adqs:[['FR','Frota Sul Transportes Ltda.','343536370001','PJR'],['CL','Clínica Sorriso Ltda.','353637380001','PJS']],
+ ops:[[0,10,'FR','preco','1805',{valor:14200}],[0,10,'CL','preco','1805',{valor:2100}]],
+ docs:[['Representante Vendas Cotas Ltda.','363738390001','NFS-e','2027-01-28',380000,380000,'8.1.5.10',{0:380000}]]},
+{id:'gestora',nome:'Gestora de recursos',sub:'Taxas de gestão e performance; sem crédito ao cotista',reg:'fin',ativ:['08A'],ref:'COSIF',razao:'Gestora Vértice Ltda.',cnpj:'389012450001',mun:'3550308',uf:'SP',iss:2,comps:['2027-01'],
+ contas:[['7','Contas de resultado credoras','S'],['7.1.8.10','Taxa de gestão','rec','2005','','',[3100000]],['7.1.8.20','Taxa de performance','rec','2005','','',[900000]],['8','Contas de resultado devedoras','S'],['8.1.7.10','Despesas administrativas','nd','','','',[1700000]]],
+ adqs:[['FI','Vértice Ações FIA','413243540001','PJR']],ops:[[0,31,'FI','preco','2005',{valor:2100000}]],docs:[]},
+{id:'credenc',nome:'Credenciadora (arranjos)',sub:'MDR em blocos de 5 dias e antecipação ao lojista',reg:'fin',ativ:['09A'],ref:'COSIF',razao:'PagRápido Instituição de Pagamento S.A.',cnpj:'390123560001',mun:'3505708',uf:'SP',iss:2,comps:['2027-01'],
+ contas:[['7','Contas de resultado credoras','S'],['7.1.9.10','Taxa de desconto (MDR)','rec','2405','','',[14000000]],['7.1.9.20','Aluguel de terminais','rec','2405','','',[1200000]],
+  ['7.1.9.30','Desconto em antecipação de recebíveis','rec','2510','','',[5600000]],['8','Contas de resultado devedoras','S'],
+  ['8.1.9.10','Parcela da curva DI na antecipação (art. 219)','ded','2510','','',[3900000]],['8.1.9.20','Perdas a valor de mercado na antecipação','ded','2510','','',[140000]],['8.1.7.10','Despesas administrativas','nd','','','',[2300000]]],
+ adqs:[['SM','Supermercado Bom Preço Ltda.','424344450001','PJR'],['FA','Farmácia Saúde Já Ltda.','434445460001','PJS'],['PO','Posto Estrela Ltda.','444546470001','PJR']],
+ ops:[[0,3,'SM','arranjo','2405',{valor:48200}],[0,8,'SM','arranjo','2405',{valor:51900}],[0,13,'FA','arranjo','2405',{valor:7400}],[0,18,'PO','arranjo','2405',{valor:22600}],[0,27,'SM','arranjo','2405',{valor:56300}],
+  [0,9,'SM','antec','2510',{face:900000,dias:28,desagio:15900,curva:10100}],[0,22,'PO','antec','2510',{face:420000,dias:35,desagio:8600,curva:5900}]],docs:[]},
+{id:'infra',nome:'Infraestrutura de mercado',sub:'Emolumentos, registro, custódia e liquidação',reg:'fin',ativ:['10A'],ref:'COSIF',razao:'Registradora Brasil S.A.',cnpj:'401234670001',mun:'3550308',uf:'SP',iss:5,comps:['2027-01'],
+ contas:[['7','Contas de resultado credoras','S'],['7.1.6.10','Emolumentos e taxas de registro','rec','2805','','',[22000000]],['7.1.6.20','Custódia e liquidação','rec','2805','','',[6000000]],['8','Contas de resultado devedoras','S'],['8.1.7.10','Despesas administrativas','nd','','','',[9100000]]],
+ adqs:[['BC','Banco Horizonte S.A.','112223330001','PJR'],['CT','Corretora Prisma DTVM','454647480001','PJR']],ops:[[0,15,'BC','preco','2805',{valor:830000}],[0,15,'CT','preco','2805',{valor:265000}]],docs:[]},
+{id:'seguradora',nome:'Seguradora',sub:'Prêmios, sinistros, corretagem; receitas das provisões (D-1106)',reg:'fin',ativ:['11A'],ref:'SUSEP',razao:'Segura Bem Seguros S.A.',cnpj:'412345780001',mun:'3304557',uf:'RJ',iss:0,comps:['2027-01'],
+ contas:[['3','Receitas','S'],['3.1.1.10','Prêmios recebidos','rec','3010','','',[42000000]],['3.1.1.20','Cosseguro aceito','rec','3010','','',[1300000]],['3.6.1.10','Receitas financeiras das provisões (liquidadas)','rec','3010','','a',[0]],
+  ['4','Despesas','S'],['4.1.1.10','Indenizações de sinistros','ded','3010','','',[21000000]],['4.1.1.20','Restituições de prêmios','ded','3010','','',[1100000]],['4.1.1.30','Corretagem (intermediação)','ded','3010','','d',[5200000]],
+  ['4.1.1.40','Cosseguro cedido','ded','3010','','',[2400000]],['4.6.1.10','Despesas administrativas','nd','','','',[3800000]]],
+ ativos:[[0,'FRP-01','Fundo RF dedicado às provisões','3.6.1.10',96000000,520000,520000]],
+ adqs:[['LG','Logística Brasil S.A.','464748490001','PJR'],['AU','Auto Peças Alvorada Ltda.','474849500001','PJR']],ops:[[0,7,'LG','seguro','3010',{valor:380000}],[0,21,'AU','seguro','3010',{valor:42000}]],
+ docs:[['Corretora Proteção Total Ltda.','484950510001','NFS-e','2027-01-20',3100000,3100000,'4.1.1.30',{0:3100000}],['Seguros & Cia Corretora','495051520001','NFS-e','2027-01-27',2100000,2100000,'4.1.1.30',{0:2100000}]]},
+{id:'previd',nome:'Previdência aberta',sub:'Contribuições menos provisões; crédito vedado',reg:'fin',ativ:['13A'],ref:'SUSEP',razao:'Futuro Previdência S.A.',cnpj:'423456890001',mun:'3550308',uf:'SP',iss:0,comps:['2027-01'],
+ contas:[['3','Receitas','S'],['3.1.2.10','Contribuições recebidas','rec','3210','','',[30000000]],['3.1.2.20','Encargos e carregamento','rec','3210','','',[900000]],['4','Despesas','S'],
+  ['4.1.2.10','Constituição de provisões','ded','3210','','',[27600000]],['4.1.2.20','Resgates e restituições','ded','3210','','',[600000]],['4.1.2.30','Intermediação','ded','3210','','d',[700000]],['4.1.2.40','Indenizações (pecúlios)','ded','3210','','',[400000]]],
+ adqs:[['IN','Indústria Norte S.A.','908070600001','PJR']],ops:[[0,12,'IN','seguro','3210',{valor:640000}]],
+ docs:[['Corretora Prev Mais Ltda.','505152530001','NFS-e','2027-01-25',700000,700000,'4.1.2.30',{0:700000}]]},
+{id:'capitaliz',nome:'Capitalização',sub:'Arrecadação de títulos menos provisões',reg:'fin',ativ:['14A'],ref:'SUSEP',razao:'Sorte Certa Capitalização S.A.',cnpj:'434567900001',mun:'3550308',uf:'SP',iss:0,comps:['2027-01'],
+ contas:[['3','Receitas','S'],['3.1.3.10','Arrecadação com títulos','rec','3410','','',[12000000]],['3.1.3.20','Prescrições e penalidades','rec','3410','','',[300000]],['4','Despesas','S'],
+  ['4.1.3.10','Provisões matemáticas e de sorteio','ded','3410','','',[10200000]],['4.1.3.20','Cancelamentos e resgates','ded','3410','','',[400000]],['4.1.3.30','Intermediação','ded','3410','','d',[500000]]],
+ adqs:[['SM','Supermercado Bom Preço Ltda.','424344450001','PJR']],ops:[[0,14,'SM','seguro','3410',{valor:150000}]],
+ docs:[['Distribuidora de Títulos Sorte Ltda.','515253540001','NFS-e','2027-01-29',500000,500000,'4.1.3.30',{0:500000}]]},
+{id:'cripto',nome:'Ativos virtuais',sub:'Corretagem e custódia de criptoativos',reg:'fin',ativ:['16A'],ref:'COSIF',razao:'CriptoBR Serviços de Ativos Virtuais Ltda.',cnpj:'445679010001',mun:'3550308',uf:'SP',iss:2,comps:['2027-01'],
+ contas:[['7','Contas de resultado credoras','S'],['7.1.9.50','Taxas de corretagem de ativos virtuais','rec','9905','','',[4800000]],['7.1.9.60','Custódia de ativos virtuais','rec','9905','','',[600000]],['8','Contas de resultado devedoras','S'],['8.1.7.10','Despesas administrativas','nd','','','',[1900000]]],
+ adqs:[['TE','Tesouraria Digital S.A.','525354550001','PJR']],ops:[[0,11,'TE','preco','9905',{valor:42000}]],docs:[]},
+{id:'saude',nome:'Operadora de plano de saúde',sub:'Contraprestações, custos assistenciais com D-1121, ativos garantidores',reg:'saude',ativ:['S05'],ref:'ANS',razao:'Vida Plena Saúde S.A.',cnpj:'456789120001',mun:'3106200',uf:'MG',iss:2,comps:['2027-01','2027-02'],
+ contas:[['3','Receitas','S'],['3.1','Contraprestações efetivas','S'],['3.1.1.1','Contraprestações efetivamente recebidas','rec','5010','','',[48600000,49100000]],['3.1.1.2','Corresponsabilidade assumida recebida','rec','5010','','',[1200000,1150000]],
+  ['3.6','Receitas financeiras','S'],['3.6.1.1','Receitas de ativos garantidores liquidadas (art. 235, I, b)','rec','5010','','a',[0,0]],['3.6.9.1','Receitas financeiras sem vínculo com reservas (art. 235, § 6º)','nd','','','',[410000,395000]],
+  ['4','Despesas','S'],['4.1','Eventos indenizáveis','S'],['4.1.1.1','Custos assistenciais da rede credenciada','ded','5010','','d',[31400000,31800000]],['4.1.1.2','Reembolsos a beneficiários','ded','5010','','',[2100000,2050000]],
+  ['4.1.2.1','Corresponsabilidade cedida','ded','5010','','',[800000,820000]],['4.2','Outras deduções','S'],['4.2.1.1','Cancelamentos e restituições','ded','5010','','',[350000,300000]],
+  ['4.2.1.2','Corretagem e intermediação','ded','5010','','d',[1900000,2000000]],['4.2.1.3','Taxa de administração paga a administradora de benefícios','ded','5010','','',[600000,610000]],
+  ['4.6','Despesas administrativas','S'],['4.6.1.1','Despesas administrativas (não dedutíveis)','nd','','','',[4200000,4250000]]],
+ ativos:[[0,'FDI-ANS','Fundo DI dedicado às reservas (ANS)','3.6.1.1',38000000,402300,402300],[0,'LFT-2029','Tesouro Selic 2029 – reservas técnicas','3.6.1.1',64750000,618900,0],
+  [1,'FDI-ANS','Fundo DI dedicado às reservas (ANS)','3.6.1.1',38402300,415000,415000],[1,'LFT-2029','Tesouro Selic 2029 – reservas técnicas','3.6.1.1',65368900,640000,0]],
+ adqs:[['VALE','Metalúrgica Vale Ltda.','334445550001','PJR'],['AURORA','Têxtil Aurora S.A.','445556660001','PJR'],['PAO','Padaria Pão Quente Ltda.','535455560001','PJS']],
+ ops:[[0,5,'VALE','saude','5010',{valor:2400000,emp:1}],[0,5,'AURORA','saude','5010',{valor:850000,emp:1}],[0,12,'PAO','saude','5010',{valor:31000,emp:1}],[1,5,'VALE','saude','5010',{valor:2410000,emp:1}],[1,5,'AURORA','saude','5010',{valor:860000,emp:1}]],
+ docs:[['Hospital Santa Clara','545556570001','NFS-e','2027-01-20',18200000,18200000,'4.1.1.1',{0:18200000}],['Laboratório Diagnóstica Ltda.','555657580001','NFS-e','2027-01-22',6700000,6700000,'4.1.1.1',{0:6700000}],
+  ['Clínica Ortomed Ltda.','565758590001','NFS-e','2027-01-25',6500000,6500000,'4.1.1.1',{0:6500000}],['Corretora Saúde Mais Ltda.','575859600001','NFS-e','2027-01-28',1900000,1900000,'4.2.1.2',{0:1900000}],
+  ['Hospital Santa Clara','545556570001','NFS-e','2027-02-19',17900000,17900000,'4.1.1.1',{1:17900000}],['Laboratório Diagnóstica Ltda.','555657580001','NFS-e','2027-02-21',6900000,6900000,'4.1.1.1',{1:6900000}],
+  ['Clínica Ortomed Ltda.','565758590001','NFS-e','2027-02-24',7000000,7000000,'4.1.1.1',{1:7000000}],['Corretora Saúde Mais Ltda.','575859600001','NFS-e','2027-02-26',2000000,2000000,'4.2.1.2',{1:2000000}]]},
+{id:'coop',nome:'Cooperativa médica',sub:'Mesma base da operadora, com porte menor',reg:'saude',ativ:['S03'],ref:'ANS',razao:'Unimédica Cooperativa de Trabalho Médico',cnpj:'467891230001',mun:'4106902',uf:'PR',iss:2,comps:['2027-01'],
+ contas:[['3','Receitas','S'],['3.1.1.1','Contraprestações efetivamente recebidas','rec','5010','','',[17000000]],['3.6.1.1','Receitas de ativos garantidores liquidadas','rec','5010','','',[140000]],
+  ['4','Despesas','S'],['4.1.1.1','Custos assistenciais (cooperados e rede)','ded','5010','','d',[11900000]],['4.1.1.2','Reembolsos a beneficiários','ded','5010','','',[520000]],['4.2.1.1','Cancelamentos e restituições','ded','5010','','',[120000]],['4.6.1.1','Despesas administrativas','nd','','','',[1450000]]],
+ adqs:[['MP','Moinho Paraná S.A.','585960610001','PJR']],ops:[[0,6,'MP','saude','5010',{valor:620000,emp:1}]],
+ docs:[['Hospital Cooperado Central','596061620001','NFS-e','2027-01-26',11900000,11900000,'4.1.1.1',{0:11900000}]]},
+{id:'admbenef',nome:'Administradora de benefícios',sub:'Recebe dos beneficiários e repassa às operadoras',reg:'saude',ativ:['S02'],ref:'ANS',razao:'Bem Estar Administradora de Benefícios Ltda.',cnpj:'478912340001',mun:'3550308',uf:'SP',iss:5,comps:['2027-01'],
+ contas:[['3','Receitas','S'],['3.1.1.1','Valores recebidos dos beneficiários','rec','5010','','',[26000000]],['4','Despesas','S'],['4.1.2.1','Repasses às operadoras (entidades do art. 234)','ded','5010','','',[22600000]],['4.6.1.1','Despesas administrativas','nd','','','',[1900000]]],
+ adqs:[],ops:[],docs:[]},
+{id:'funer',nome:'Plano funerário',sub:'Regime da saúde por extensão (art. 236)',reg:'saude',ativ:['S06'],ref:'SPED',razao:'Paz Eterna Planos Funerários Ltda.',cnpj:'489123450001',mun:'2304400',uf:'CE',iss:3,comps:['2027-01'],
+ contas:[['3','Receitas','S'],['3.1.1.1','Contraprestações recebidas','rec','5030','','',[2800000]],['4','Despesas','S'],['4.1.1.1','Custos dos serviços funerários prestados','ded','5030','','d',[1100000]],['4.2.1.1','Cancelamentos','ded','5030','','',[50000]]],
+ adqs:[],ops:[],docs:[['Funerária Central Ltda.','606162630001','NFS-e','2027-01-30',1100000,1100000,'4.1.1.1',{0:1100000}]]},
+{id:'pet',nome:'Plano de saúde animal',sub:'Redução de 30% (art. 243)',reg:'saude',ativ:['S07'],ref:'SPED',razao:'PetVida Planos Veterinários Ltda.',cnpj:'491234560001',mun:'4314902',uf:'RS',iss:3,comps:['2027-01'],
+ contas:[['3','Receitas','S'],['3.1.1.1','Contraprestações recebidas','rec','5050','','',[1900000]],['4','Despesas','S'],['4.1.1.1','Custos veterinários da rede','ded','5050','','d',[1050000]]],
+ adqs:[],ops:[],docs:[['Clínica Veterinária Amigo Fiel','616263640001','NFS-e','2027-01-29',1050000,1050000,'4.1.1.1',{0:1050000}]]},
+{id:'apostas',nome:'Loteria e apostas',sub:'Arrecadação menos prêmios e destinações legais',reg:'prog',ativ:['P02'],ref:'SPED',razao:'Lotérica Nacional de Apostas S.A.',cnpj:'501234670001',mun:'5300108',uf:'DF',iss:0,comps:['2027-01'],
+ contas:[['3','Receitas','S'],['3.1.1.1','Arrecadação de apostas','rec','6005','','',[120000000]],['4','Despesas','S'],['4.1.1.1','Prêmios pagos','ded','6005','','',[84000000]],['4.1.1.2','Destinações obrigatórias por lei','ded','6005','','',[14400000]],['4.6.1.1','Despesas administrativas','nd','','','',[6500000]]],
+ adqs:[],ops:[[0,31,'','prog','6005',{valor:96000000,premios:67500000,destin:11520000,modal:'Apostas esportivas de quota fixa'}],[0,31,'','prog','6005',{valor:24000000,premios:16500000,destin:2880000,modal:'Jogos on-line de quota fixa'}]],docs:[]},
+{id:'branco',nome:'Em branco',sub:'Monte do zero: cadastro, contas e valores',reg:'fin',ativ:['01A'],ref:'COSIF',razao:'Minha Empresa S.A.',cnpj:'512345780001',mun:'3550308',uf:'SP',iss:5,comps:['2027-01'],contas:[],adqs:[],ops:[],docs:[]}
+];
+
+// ===================== UTILITÁRIOS =====================
+const $ = (q, r = document) => r.querySelector(q);
+const $$ = (q, r = document) => [...r.querySelectorAll(q)];
+const ESC = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+const e = v => String(v ?? '').replace(/[&<>"']/g, c => ESC[c]);
+const r2 = x => { x = +x; if (!isFinite(x)) return 0; const s = x < 0 ? -1 : 1; return s * Math.round(Number((Math.abs(x) * 100).toFixed(6))) / 100; };
+const r6 = x => Math.round(x * 1e6) / 1e6;
+const pn = v => { if (typeof v === 'number') return isFinite(v) ? v : 0; let s = String(v ?? '').trim().replace(/\s|R\$|%/g, ''); if (!s) return 0;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); const n = parseFloat(s); return isFinite(n) ? n : 0; };
+const fm = v => (+v || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const fR = v => 'R$ ' + fm(v);
+const fk = v => { const a = Math.abs(v); return a >= 1e9 ? (v / 1e9).toLocaleString('pt-BR', {maximumFractionDigits: 2}) + ' bi' : a >= 1e6 ? (v / 1e6).toLocaleString('pt-BR', {maximumFractionDigits: 2}) + ' mi' : a >= 1e3 ? (v / 1e3).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + ' mil' : fm(v); };
+const fp = (p, d = 2, mx = 4) => (+p || 0).toLocaleString('pt-BR', {minimumFractionDigits: d, maximumFractionDigits: Math.max(d, mx)}) + '%';
+const x2 = v => r2(v).toFixed(2);
+const x6 = v => (+v).toFixed(6);
+const pad = (n, l = 2) => String(n).padStart(l, '0');
+const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const hoje = () => isoOf(new Date());
+const perAdd = (per, k) => { let [y, m] = per.split('-').map(Number); m += k; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return `${y}-${pad(m)}`; };
+const perDiff = (a, b) => { const [ya, ma] = a.split('-').map(Number), [yb, mb] = b.split('-').map(Number); return (yb - ya) * 12 + (mb - ma); };
+const lastDay = per => { const [y, m] = per.split('-').map(Number); return new Date(y, m, 0).getDate(); };
+const dAdd = (iso, k) => { const [y, m, d] = iso.split('-').map(Number); return isoOf(new Date(y, m - 1, d + k)); };
+const fD = iso => iso ? iso.slice(0, 10).split('-').reverse().join('/') : '';
+const MES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+const perN = per => per ? `${MES[+per.slice(5, 7) - 1]}/${per.slice(0, 4)}` : '';
+const dig = s => String(s || '').replace(/\D/g, '');
+const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
+const clone = o => JSON.parse(JSON.stringify(o));
+function hash(str) { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0; return h.toString(16).padStart(8, '0'); }
+function mod11(numStr) { let s = 0, w = 2; for (let i = numStr.length - 1; i >= 0; i--) { s += +numStr[i] * w; w = w === 9 ? 2 : w + 1; } const r = s % 11; return r < 2 ? 0 : 11 - r; }
+function cnpjDV(b12) { const w1 = [5,4,3,2,9,8,7,6,5,4,3,2], w2 = [6, ...w1], d = b12.split('').map(Number);
+  let r = d.reduce((s, x, i) => s + x * w1[i], 0) % 11; const d1 = r < 2 ? 0 : 11 - r; r = [...d, d1].reduce((s, x, i) => s + x * w2[i], 0) % 11; return b12 + d1 + (r < 2 ? 0 : 11 - r); }
+const cnpjOk = c => { c = dig(c); return c.length === 14 && !/^(\d)\1+$/.test(c) && cnpjDV(c.slice(0, 12)) === c; };
+function cpfOk(c) { c = dig(c); if (c.length !== 11 || /^(\d)\1+$/.test(c)) return false; for (const t of [9, 10]) { let s = 0; for (let i = 0; i < t; i++) s += +c[i] * (t + 1 - i); const d = (s * 10) % 11 % 10; if (d !== +c[t]) return false; } return true; }
+const docOk = c => { c = dig(c); return c.length === 14 ? cnpjOk(c) : c.length === 11 ? cpfOk(c) : false; };
+const fDoc = c => { c = dig(c); return c.length === 14 ? `${c.slice(0,2)}.${c.slice(2,5)}.${c.slice(5,8)}/${c.slice(8,12)}-${c.slice(12)}` : c.length === 11 ? `${c.slice(0,3)}.${c.slice(3,6)}.${c.slice(6,9)}-${c.slice(9)}` : c; };
+const rndCnpj = () => cnpjDV(String(Math.floor(1e7 + Math.random() * 8.9e7)) + '0001');
+function chaveDFe(tipo, cnpj, iso, n, mun) {
+  cnpj = dig(cnpj).padStart(14, '0');
+  if (tipo === 'NFS-e') { const b = (mun || '3550308') + '2' + cnpj + iso.slice(2, 4) + iso.slice(5, 7) + '000000000000' + pad(n, 11); return b + mod11(b); }
+  const b = '35' + iso.slice(2, 4) + iso.slice(5, 7) + cnpj + (tipo === 'CT-e' ? '57' : '55') + '001' + pad(n, 9) + '1' + pad((n * 7919) % 1e8, 8); return b + mod11(b);
+}
+
+// ===================== ESTADO =====================
+let S = {cur: null, sims: []};
+let AP = null, APid = null;
+const sim = () => S.sims.find(s => s.id === S.cur) || S.sims[0];
+const compOf = (s = sim()) => s && s.comps[s.per];
+function ap() { const s = sim(); if (!AP || APid !== s.id) { AP = apurarTudo(s); APid = s.id; } return AP; }
+const catOf = (s, c) => s.par.cat.find(x => x.c === c);
+const contaOf = (s, c) => s.contas.find(a => a.cod === c);
+const adqOf = (s, id) => s.adqs.find(a => a.id === id);
+const raiz = s => dig(s.contrib.cnpj).slice(0, 8).padStart(8, '0');
+function novaComp(per) { return {per, bal: {}, iss: {}, ativos: [], ops: [], usos: [], bcnOff: {}, ev: {}, reab: 0, fechada: false, snap: null}; }
+
+function novaSim(tid, nome, ini) {
+  const t = TPL.find(x => x.id === tid) || TPL[0];
+  const shift = ini && /^\d{4}-\d{2}$/.test(ini) ? perDiff(t.comps[0], ini) : 0;
+  const s = {id: uid(), v: 1, nome: nome || t.nome, tpl: t.id, upd: Date.now(), ref: t.ref, par: defPar(),
+    contrib: {razao: t.razao, cnpj: cnpjDV(t.cnpj), reg: t.reg, ativ: [...t.ativ], mun: t.mun, uf: t.uf, iss: t.iss, tpAmb: '2', verAplic: 'ERP-DeRE-Sim 1.0', iniValid: perAdd(t.comps[0], shift)},
+    contas: [], adqs: [], docs: [], comps: {}, cad: {}, lotes: [], seq: {ev: 0, rec: 0, lote: 0, doc: 100}, per: null};
+  const pers = t.comps.map(p => perAdd(p, shift));
+  pers.forEach(p => s.comps[p] = novaComp(p));
+  const firstLeaf = {};
+  for (const r of t.contas) {
+    if (r[2] === 'S') { s.contas.push({cod: r[0], nome: r[1], tipo: 'S'}); continue; }
+    const a = {cod: r[0], nome: r[1], tipo: 'A', cat: r[2], codBC: r[3] || '', codTrib: r[4] || '', doc: (r[5] || '').includes('d'), atv: (r[5] || '').includes('a')};
+    s.contas.push(a); (r[6] || []).forEach((v, i) => { if (pers[i] && v && !a.atv) s.comps[pers[i]].bal[a.cod] = v; });
+  }
+  const amap = {};
+  for (const [k, nomeA, d, tp] of t.adqs) { const id = uid(); amap[k] = id; s.adqs.push({id, nome: nomeA, doc: d.length === 12 ? cnpjDV(d) : d, tipo: tp}); }
+  for (const [ci, dia, ak, kind, codBC, v] of t.ops) { const p = pers[ci]; s.comps[p].ops.push({id: uid(), dia: Math.min(dia, lastDay(p)), adq: amap[ak] || '', kind, codBC, fin: '11', v: {...v}}); }
+  for (const [ci, id, desc, conta, sIni, rend, liq] of (t.ativos || [])) s.comps[pers[ci]].ativos.push({id: uid(), cod: id, desc, conta, sIni, rend, liq});
+  for (const [emit, b12, tipo, dt, vOper, vDed, conta, usos] of t.docs) {
+    const dts = shift ? dAdd(perAdd(dt.slice(0, 7), shift) + '-01', +dt.slice(8) - 1) : dt; const cn = cnpjDV(b12);
+    const d = {id: uid(), emit, cnpj: cn, tipo, dt: dts, vOper, vDed, conta, chave: chaveDFe(tipo, cn, dts, ++s.seq.doc, s.contrib.mun)};
+    s.docs.push(d); for (const [ci, v] of Object.entries(usos)) s.comps[pers[ci]].usos.push({id: uid(), doc: d.id, conta, v});
+  }
+  s.per = pers[0];
+  return s;
+}
+
+// ===================== ALÍQUOTAS =====================
+function anoPar(s, per) { const y = Math.max(2026, Math.min(2033, +per.slice(0, 4))); return [y, s.par.anos[y]]; }
+function aliq(s, cod, per) {
+  const c = catOf(s, cod), [y, A] = anoPar(s, per);
+  if (!c) return {cbs: 0, uf: 0, mun: 0, soma: 0, y, f: '—'};
+  let r, f;
+  const man = c.aliq !== '' && c.aliq != null;
+  if (A.teste && !man) { r = {cbs: A.cbs, uf: A.uf, mun: A.mun}; f = 'alíquotas do ano-teste'; }
+  else if (c.r === 'fin' || man) {
+    const soma = man ? pn(c.aliq) : A.fin, red = c.iss ? A.red : 0;
+    if (y <= 2028) { r = {uf: A.uf, mun: A.mun, cbs: soma - A.uf - A.mun - red}; f = `soma ${fp(soma)}${red ? ` − ${fp(red)} (ISS)` : ''}; IBS fixo de ${fp(A.uf + A.mun)}`; }
+    else { const tot = A.cbs + A.uf + A.mun, s2 = soma - red; r = {cbs: s2 * A.cbs / tot, uf: s2 * A.uf / tot, mun: s2 * A.mun / tot}; f = `soma ${fp(soma)}${red ? ` − ${fp(red)} (ISS)` : ''}, repartida na proporção das referências`; }
+    if (man) f = 'alíquota manual: ' + f;
+  } else {
+    const k = s.par.fat[c.r] ?? 1, ki = (y <= 2028 && !s.par.fatTeste) ? 1 : k;
+    r = {cbs: A.cbs * k, uf: A.uf * ki, mun: A.mun * ki}; f = `referências × ${String(k).replace('.', ',')} (${RFAT[c.r]})`;
+  }
+  r.cbs = r6(Math.max(0, r.cbs)); r.uf = r6(Math.max(0, r.uf)); r.mun = r6(Math.max(0, r.mun)); r.soma = r6(r.cbs + r.uf + r.mun); r.y = y; r.f = f; return r;
+}
+
+// ===================== APURAÇÃO (o que a Receita calcula a partir dos eventos) =====================
+function valorConta(s, C, a) { return a.atv ? C.ativos.filter(x => x.conta === a.cod).reduce((t, x) => t + pn(x.liq), 0) : pn(C.bal[a.cod]); }
+function apurarTudo(s) {
+  const pers = Object.keys(s.comps).sort(), stock = {}, out = {};
+  for (const per of pers) {
+    const C = s.comps[per], R = {per, b: {}, t: {cbs: 0, uf: 0, mun: 0, trib: 0, rec: 0, trans: 0, ded: 0, iss: 0, usd: 0, ger: 0, vbcC: 0, vbcI: 0, glosa: 0}, al: []};
+    const acc = {}, G = cod => acc[cod] || (acc[cod] = {rec: 0, trans: 0, ded: 0, dedBal: 0, glosa: 0, L: []});
+    const usoC = {}; for (const u of C.usos) usoC[u.conta] = r2((usoC[u.conta] || 0) + pn(u.v));
+    for (const a of s.contas) {
+      if (a.tipo !== 'A' || !a.codBC || !['rec', 'trans', 'ded'].includes(a.cat)) continue;
+      const v = r2(valorConta(s, C, a)); if (!v) continue;
+      const g = G(a.codBC);
+      if (a.cat === 'ded') { let rec = v; if (a.doc) { const u = usoC[a.cod] || 0; rec = r2(Math.min(v, u)); if (v - rec > 0.004) { g.glosa = r2(g.glosa + v - rec); R.al.push({t: 'aviso', m: `Conta ${a.cod}: dedução de ${fR(v)} no balancete, mas só ${fR(u)} informados no D-1121. ${fR(v - rec)} ficam fora da base (sem lastro documental).`, v: 'deducoes'}); } }
+        g.ded = r2(g.ded + rec); g.dedBal = r2(g.dedBal + v); g.L.push({a, v, rec}); }
+      else { g[a.cat] = r2(g[a.cat] + v); g.L.push({a, v}); }
+    }
+    for (const cod of Object.keys(stock)) if (stock[cod].length) G(cod);
+    for (const cod of Object.keys(acc).sort()) {
+      const g = acc[cod], c = catOf(s, cod) || {c: cod, d: 'Base não cadastrada no catálogo', t: 'm', iss: false, gd: false, r: 'fin', cr: 'nao', art: '', k: []};
+      if (!catOf(s, cod)) R.al.push({t: 'erro', m: `codBC ${cod} não existe no catálogo de bases (Parâmetros).`, v: 'parametros'});
+      const al = aliq(s, cod, per);
+      const iss = c.iss && g.rec > 0 ? (C.iss[cod] !== undefined && C.iss[cod] !== '' ? r2(pn(C.iss[cod])) : r2(g.rec * pn(s.contrib.iss) / 100)) : 0;
+      const bruta = r2(g.rec - g.ded - iss);
+      const st = stock[cod] || (stock[cod] = []);
+      const exp = []; for (let i = st.length - 1; i >= 0; i--) if (perDiff(st[i].orig, per) > s.par.bcnMeses) { exp.push(st[i]); st.splice(i, 1); }
+      exp.forEach(x => R.al.push({t: 'aviso', m: `BCN de ${perN(x.orig)} na base ${cod} (${fR(x.v)}) passou de ${s.par.bcnMeses} meses e foi perdida (art. 301).`, v: 'apuracao'}));
+      let liq = 0, ger = 0, usd = 0; const usos = [], usar = !C.bcnOff[cod];
+      if (c.t === 'm') {
+        if (bruta < 0) { ger = -bruta; st.push({orig: per, v: ger}); }
+        else { liq = bruta; if (usar) { for (const x of st) { if (liq <= 0) break; if (x.orig === per) continue; const t = r2(Math.min(x.v, liq)); if (t > 0) { x.v = r2(x.v - t); liq = r2(liq - t); usd = r2(usd + t); usos.push({orig: x.orig, v: t}); } } for (let i = st.length - 1; i >= 0; i--) if (st[i].v <= 0) st.splice(i, 1); } }
+      } else { liq = Math.max(0, bruta); if (bruta < 0) R.al.push({t: 'aviso', m: `Base por preço ${cod} ficou negativa (${fR(bruta)}); bases por preço não geram BCN e foram consideradas zero.`, v: 'balancete'}); }
+      const F = c.gd ? 1 + al.soma / 100 : 1, FI = c.gd ? 1 + (al.uf + al.mun) / 100 : 1;
+      const vbcC = r2(liq / F), vbcT = r2(g.trans / FI), vbcI = r2(vbcC + vbcT);
+      const cbs = r2(vbcC * al.cbs / 100), uf = r2(vbcI * al.uf / 100), mun = r2(vbcI * al.mun / 100);
+      const B = {cod, c, al, g, iss, bruta, ger, usd, usos, exp, liq, F, FI, vbcC, vbcT, vbcI, cbs, uf, mun, trib: r2(cbs + uf + mun), estoque: st.map(x => ({...x})), usar, vazio: !g.rec && !g.trans && !g.ded};
+      R.b[cod] = B;
+      const T = R.t; T.cbs = r2(T.cbs + cbs); T.uf = r2(T.uf + uf); T.mun = r2(T.mun + mun); T.rec = r2(T.rec + g.rec); T.trans = r2(T.trans + g.trans); T.ded = r2(T.ded + g.ded); T.iss = r2(T.iss + iss);
+      T.usd = r2(T.usd + usd); T.ger = r2(T.ger + ger); T.vbcC = r2(T.vbcC + vbcC); T.vbcI = r2(T.vbcI + vbcI); T.glosa = r2(T.glosa + g.glosa);
+    }
+    R.t.trib = r2(R.t.cbs + R.t.uf + R.t.mun);
+    R.estoque = Object.fromEntries(Object.entries(stock).map(([k, v]) => [k, v.map(x => ({...x}))]));
+    out[per] = R;
+  }
+  return out;
+}
+
+// ===================== OPERAÇÕES TRANSACIONAIS =====================
+function issAuto(s, c, v) { return v.iss !== undefined && v.iss !== '' && v.iss !== null ? r2(pn(v.iss)) : (c && c.iss ? r2(pn(v.valor) * pn(s.contrib.iss) / 100) : 0); }
+function opCalc(s, per, op) {
+  const c = catOf(s, op.codBC), al = aliq(s, op.codBC, per), v = op.v || {}, k = op.kind;
+  const F = c && c.gd ? 1 + al.soma / 100 : 1; let vbc = 0, issv = 0, memo = '', ratio = null;
+  if (k === 'cred') { const ex = Math.max(0, pn(v.juros) - pn(v.selic)); vbc = r2(ex / F); memo = `juros ${fm(pn(v.juros))} − Selic ${fm(pn(v.selic))} = ${fm(ex)}${F !== 1 ? ` ÷ ${String(r6(F)).replace('.', ',')}` : ''}`; }
+  else if (k === 'antec') { const ex = Math.max(0, pn(v.desagio) - pn(v.curva)); vbc = r2(ex / F); memo = `deságio ${fm(pn(v.desagio))} − curva DI ${fm(pn(v.curva))} = ${fm(ex)}${F !== 1 ? ` ÷ ${String(r6(F)).replace('.', ',')}` : ''}`; }
+  else if (k === 'preco' || k === 'arrend' || k === 'arranjo') { issv = issAuto(s, c, v); vbc = r2(pn(v.valor) - issv); memo = `valor ${fm(pn(v.valor))}${issv ? ` − ISS ${fm(issv)}` : ''}`; }
+  else if (k === 'seguro' || k === 'saude') { const b = ap()[per]?.b[op.codBC]; ratio = b && b.g.rec > 0 ? Math.max(0, b.vbcC / b.g.rec) : 0; vbc = r2(pn(v.valor) * ratio); memo = `valor ${fm(pn(v.valor))} × ${(ratio * 100).toLocaleString('pt-BR', {maximumFractionDigits: 2})}% (base ÷ receitas do mês)`; }
+  else if (k === 'prog') { vbc = r2(pn(v.valor) - pn(v.premios) - pn(v.destin)); memo = `arrecadação − prêmios − destinações`; }
+  vbc = Math.max(0, vbc);
+  const cbs = r2(vbc * al.cbs / 100), uf = r2(vbc * al.uf / 100), mun = r2(vbc * al.mun / 100);
+  const inf = {cbs: v.xcbs !== undefined && v.xcbs !== '' ? r2(pn(v.xcbs)) : cbs, uf: v.xuf !== undefined && v.xuf !== '' ? r2(pn(v.xuf)) : uf, mun: v.xmun !== undefined && v.xmun !== '' ? r2(pn(v.xmun)) : mun};
+  const adq = adqOf(s, op.adq); let cr = c ? c.cr : 'nao', mot = '';
+  if (k === 'prog') { cr = 'nao'; mot = 'crédito vedado ao apostador (art. 247)'; }
+  else if (!adq) { cr = 'nao'; mot = 'sem adquirente identificado'; }
+  else if (adq.tipo !== 'PJR') { cr = 'nao'; mot = TPADQ[adq.tipo]; }
+  else if ((k === 'cred' || k === 'antec') && v.moeda) { cr = 'nao'; mot = 'operação em moeda estrangeira (art. 197)'; }
+  else if (k === 'saude' && !v.emp) { cr = 'nao'; mot = 'plano não destinado a empregados (art. 238)'; }
+  else if (cr === 'nao') mot = c && c.r === 'fin' ? 'crédito vedado para esta base' : 'crédito vedado (art. 238)';
+  else mot = cr === 'prop' ? 'crédito proporcional' : 'crédito integral';
+  const sg = op.fin === '31' ? -1 : op.fin === '41' ? 0 : 1;
+  const credito = cr !== 'nao' ? r2(sg * (inf.cbs + inf.uf + inf.mun)) : 0;
+  return {vbc, issv, cbs, uf, mun, trib: r2(cbs + uf + mun), inf, al, cr, mot, credito, memo, ratio, F, sg};
+}
+function blocoDe(s, kind, dia, per) {
+  const L = kind === 'arranjo' ? s.par.blocoArr : s.par.bloco, P = kind === 'arranjo' ? s.par.prazoArr : s.par.prazoBloco;
+  const sp = Math.ceil(dia / L), ini = (sp - 1) * L + 1, fim = Math.min(sp * L, lastDay(per));
+  return {sp, ini, fim, prazo: dAdd(`${per}-${pad(fim)}`, P), txt: `${pad(ini)}–${pad(fim)}/${per.slice(5, 7)}`};
+}
+function chAgrup(s, adqDoc, codBC, sp, serie, per) {
+  const body = raiz(s) + '1' + dig(adqDoc).padStart(14, '0').slice(-14) + dig(codBC).padStart(4, '0').slice(0, 4) + 'BR' + pad(serie, 6) + per.replace('-', '') + String(sp).slice(-1) + pad(1, 7);
+  return body + mod11(dig(body));
+}
+function grupos(s, per) {
+  const C = s.comps[per], M = new Map();
+  const ops = [...C.ops].sort((a, b) => a.dia - b.dia);
+  for (const op of ops) {
+    const b = blocoDe(s, op.kind, op.dia, per), adq = adqOf(s, op.adq);
+    const key = [op.kind, op.adq || '-', op.codBC, b.sp, op.fin || '11'].join('|');
+    if (!M.has(key)) M.set(key, {kind: op.kind, adq, codBC: op.codBC, b, fin: op.fin || '11', ops: []});
+    M.get(key).ops.push(op);
+  }
+  const out = [];
+  for (const g of M.values()) {
+    for (let i = 0; i < g.ops.length; i += 999) {
+      const serie = i / 999 + 1, ops = g.ops.slice(i, i + 999), ch = chAgrup(s, g.adq ? g.adq.doc : '', g.codBC, g.b.sp, serie + (g.fin === '11' ? 0 : g.fin === '31' ? 300 : 400), per);
+      out.push({...g, ops, serie, ch, k: 'T:' + ch});
+    }
+  }
+  return out.sort((a, b) => a.b.sp - b.b.sp || KIND[a.kind].ev.localeCompare(KIND[b.kind].ev));
+}
+
+// ===================== EVENTOS =====================
+const EVN = {D1001: ['D-1001', 'Informações do contribuinte'], D1011: ['D-1011', 'Plano de contas (PGCC)'], D1101: ['D-1101', 'Balancete mensal'], D1106: ['D-1106', 'Aplicações financeiras vinculadas'], D1121: ['D-1121', 'Relação de deduções utilizadas'], D1199: ['D-1199', 'Fechamento da apuração mensal']};
+function prazoMensal(s, per) { return `${perAdd(per, 1)}-${pad(s.par.diaMensal)}`; }
+function evHash(s, per, k, g) {
+  const C = s.comps[per];
+  if (k === 'D1001') return hash(JSON.stringify(s.contrib));
+  if (k === 'D1011') return hash(JSON.stringify([s.ref, s.contas]));
+  if (k === 'D1101') return hash(JSON.stringify(s.contas.filter(a => a.tipo === 'A').map(a => [a.cod, r2(valorConta(s, C, a))])));
+  if (k === 'D1106') return hash(JSON.stringify(C.ativos));
+  if (k === 'D1121') return hash(JSON.stringify(C.usos.map(u => [u.doc, u.conta, pn(u.v)])));
+  if (k === 'D1199') return hash(JSON.stringify([C.bcnOff, C.reab]));
+  return hash(JSON.stringify(g.ops.map(o => [o.dia, o.adq, o.codBC, o.kind, o.fin, o.v, adqOf(s, o.adq)?.doc])));
+}
+function stOf(s, per, k) { return k === 'D1001' || k === 'D1011' ? s.cad[k] : s.comps[per].ev[k]; }
+function setSt(s, per, k, v) { if (k === 'D1001' || k === 'D1011') s.cad[k] = v; else s.comps[per].ev[k] = v; }
+function statusOf(st, h) { if (!st) return 'pend'; if (st.rej && st.rej.hash === h && !(st.rec && st.hash === h)) return 'rej'; if (st.rec && st.hash === h) return 'ok'; if (st.rec) return 'alt'; return 'pend'; }
+function listaEventos(s, per) {
+  const C = s.comps[per], L = [];
+  const add = (k, grp, extra = {}) => { const h = evHash(s, per, k, extra.g); const st = stOf(s, per, k); L.push({k, grp, ev: extra.ev || EVN[k][0], nome: extra.nome || EVN[k][1], h, st, status: statusOf(st, h), ...extra}); };
+  add('D1001', 'cad'); add('D1011', 'cad');
+  const pm = prazoMensal(s, per);
+  if (s.contas.some(a => a.tipo === 'A')) add('D1101', 'men', {prazo: pm});
+  if (C.ativos.length) add('D1106', 'men', {prazo: pm});
+  if (C.usos.length) add('D1121', 'men', {prazo: pm});
+  for (const g of grupos(s, per)) { const K = KIND[g.kind]; add(g.k, 'tra', {g, ev: K.ev, nome: `${K.nome} · ${g.adq ? g.adq.nome : 'sem adquirente'} · bloco ${g.b.sp} (${g.b.txt})${g.fin !== '11' ? (g.fin === '31' ? ' · devolução' : ' · cancelamento') : ''}`, prazo: g.b.prazo}); }
+  add('D1199', 'fec', {prazo: pm});
+  return L;
+}
+function novoRecibo(s, per) { const n = pad(++s.seq.rec, 18), b = '12' + per.replace('-', '') + n; return `1.2.${per.replace('-', '')}.${n}-${mod11(b)}`; }
+function novoId(s, dt) { return 'ID1' + raiz(s) + '0000' + dt.replace(/-/g, '') + '101500' + pad(++s.seq.ev, 13); }
+function dataAuto(s, per, x) {
+  if (x.grp === 'cad') return dAdd(per + '-01', -3);
+  if (x.grp === 'tra') return dAdd(`${per}-${pad(x.g.b.fim)}`, 2);
+  return dAdd(x.prazo, x.k === 'D1199' ? -1 : -3);
+}
+function validar(s, per, x, dt) {
+  const C = s.comps[per], O = [], err = (r, m, loc) => O.push({tipo: 'erro', r, m, loc}), av = (r, m, loc) => O.push({tipo: 'aviso', r, m, loc});
+  const okEv = k => { const st = stOf(s, per, k); return st && st.rec && st.hash === evHash(s, per, k); };
+  if (x.k !== 'D1001' && !(s.cad.D1001 && s.cad.D1001.rec)) err('EXISTE_INFO_CONTRIBUINTE', 'Não há D-1001 processado para o contribuinte.');
+  if (x.grp !== 'cad' && per > dt.slice(0, 7)) err('REJEITAR_PERAPUR_FUTURO', `perApur ${per} é posterior ao mês do envio (${fD(dt)}).`);
+  if ((x.grp === 'men' || x.grp === 'tra') && C.fechada) err('PERAPUR_FECHADO', 'Competência fechada pelo D-1199. Reabra com o D-1198 antes de enviar.');
+  if (x.prazo && dt > x.prazo) av('PRAZO', `Enviado em ${fD(dt)}, depois do prazo de ${fD(x.prazo)}.`);
+  if (x.k === 'D1001') {
+    const c = s.contrib;
+    if (!cnpjOk(c.cnpj)) err('DV_CNPJ', `CNPJ ${fDoc(c.cnpj)} com dígito verificador inválido.`);
+    if (!c.ativ.length) err('TP_ATIVIDADES', 'Informe ao menos uma atividade (tpAtividades).');
+    if (dig(c.mun).length !== 7) err('COD_MUNICIPIO', 'Código IBGE do município deve ter 7 dígitos (verificação do simulador).');
+  }
+  if (x.k === 'D1011') {
+    const seen = {};
+    for (const a of s.contas) {
+      if (seen[a.cod]) err('UNICIDADE_CCTA_VIGENCIA', `Conta ${a.cod} repetida na mesma vigência.`, a.cod); seen[a.cod] = 1;
+      const p = paiDe(s, a.cod); if (p && p.tipo === 'A') err('PAI_CTA_ANALITICA', `A conta superior de ${a.cod} (${p.cod}) é analítica; ela deveria ser sintética.`, a.cod);
+      if (a.tipo === 'A' && ['rec', 'trans', 'ded'].includes(a.cat) && !a.codBC) err('CODBC_CONTA', `Conta ${a.cod} afeta a base, mas não tem codBC (verificação do simulador).`, a.cod);
+      if (a.tipo === 'A' && a.codBC && !catOf(s, a.codBC)) err('CODBC_CONTA', `codBC ${a.codBC} da conta ${a.cod} não está no catálogo.`, a.cod);
+      if (a.tipo === 'A' && a.codTrib && !/^\d{9}$/.test(a.codTrib)) err('COD_TRIB', `codTrib da conta ${a.cod} deve ter 9 dígitos (Tabela 11).`, a.cod);
+    }
+    const semTrib = s.contas.filter(a => a.tipo === 'A' && !a.codTrib).length;
+    if (semTrib) av('COD_TRIB', `${semTrib} conta(s) analítica(s) sem codTrib. O simulador usa a categoria da conta; no envio real, o codTrib da Tabela 11 é que diz como a conta entra na base.`);
+  }
+  if (x.k === 'D1101') {
+    if (!okEv('D1011')) err('EXISTE_PGCC', 'O plano de contas (D-1011) atual ainda não foi processado. Envie o D-1011 antes do balancete.');
+    if (!s.contas.some(a => a.tipo === 'A' && valorConta(s, C, a))) err('BALANCETE_VAZIO', 'Nenhuma conta com valor no balancete (verificação do simulador).');
+  }
+  if (x.k === 'D1106') for (const t of C.ativos) { const a = contaOf(s, t.conta); if (!a || a.tipo !== 'A') err('CONTA_ATIVO', `Ativo ${t.cod}: conta ${t.conta} não é analítica no PGCC.`, t.cod); }
+  if (x.k === 'D1121') {
+    if (!okEv('D1011')) err('EXISTE_PGCC', 'Envie o D-1011 antes do D-1121.');
+    for (const u of C.usos) {
+      const d = s.docs.find(z => z.id === u.doc), a = contaOf(s, u.conta);
+      if (!d) { err('EXISTIR_CHAVE_DERE', 'Uso de dedução aponta para documento inexistente.'); continue; }
+      const n = dig(d.chave).length; if (!((d.tipo === 'NFS-e' && n === 50) || (d.tipo !== 'NFS-e' && n === 44))) err('CHAVE_DFE', `Chave do documento de ${d.emit} com tamanho inválido (${n} dígitos).`, d.chave);
+      if (!a || a.cat !== 'ded') err('CONTA_DEDUCAO', `Conta ${u.conta} não é de dedução.`, d.chave);
+      const disp = dispDoc(s, d, per, u.id);
+      if (pn(u.v) > disp + 0.004) err('SALDO_DEDUCAO', `Documento de ${d.emit}: vDedInformado ${fR(pn(u.v))} maior que vDisponivel ${fR(disp)} (vDedTotal ${fR(d.vDed)}).`, d.chave);
+    }
+  }
+  if (x.grp === 'tra') {
+    const g = x.g, K = KIND[g.kind], c = catOf(s, g.codBC);
+    if (!c) err('CODBC', `codBC ${g.codBC} não está no catálogo.`);
+    else if (!c.k.includes(g.kind)) err('CODBC_EVENTO', `codBC ${g.codBC} não é usado no ${K.ev} (verificação do simulador).`);
+    if (g.kind !== 'prog') { if (!g.adq) err('PREENCH_INFOADQ', 'Operação sem adquirente identificado.'); else if (!docOk(g.adq.doc)) err('DV_CNPJ', `Documento do adquirente ${g.adq.nome} (${fDoc(g.adq.doc)}) inválido.`); }
+    g.ops.forEach((op, i) => {
+      const k = opCalc(s, per, op), loc = `chAgrup …${g.ch.slice(-12)} / seq ${pad(i + 1, 3)}`;
+      if (op.dia < 1 || op.dia > lastDay(per)) err('DHOPER_PERAPUR', 'Data da operação fora da competência.', loc);
+      if (`${per}-${pad(op.dia)}` > dt) err('DHOPER_FUTURA', `Operação de ${fD(`${per}-${pad(op.dia)}`)} enviada antes de acontecer (${fD(dt)}).`, loc);
+      if (Math.abs(k.inf.cbs - k.cbs) > 0.01) err('VALIDAR_VCBSTRIB', `vCBSTrib ${fm(k.inf.cbs)} difere de vBCTrib × pCBSTrib ÷ 100 = ${fm(k.cbs)}.`, loc);
+      if (Math.abs(k.inf.uf - k.uf) > 0.01) err('VALIDAR_VIBSUFTRIB', `vIBSUFTrib ${fm(k.inf.uf)} difere do cálculo (${fm(k.uf)}).`, loc);
+      if (Math.abs(k.inf.mun - k.mun) > 0.01) err('VALIDAR_VIBSMUNTRIB', `vIBSMunTrib ${fm(k.inf.mun)} difere do cálculo (${fm(k.mun)}).`, loc);
+    });
+  }
+  if (x.k === 'D1199') {
+    const pend = listaEventos(s, per).filter(y => y.k !== 'D1199' && y.grp !== 'cad' && y.status !== 'ok');
+    if (pend.length) err('EVENTOS_PENDENTES', `Há ${pend.length} evento(s) da competência não processado(s): ${pend.slice(0, 4).map(y => y.ev).join(', ')}${pend.length > 4 ? '…' : ''}. O fechamento usa o balancete e as deduções já processados (verificação do simulador).`);
+    if (!s.contas.some(a => a.tipo === 'A' && valorConta(s, C, a))) err('BALANCETE_VAZIO', 'Sem balancete na competência.');
+    const R = ap()[per]; if (R && R.t.glosa > 0) av('GLOSA', `${fR(R.t.glosa)} de deduções sem lastro no D-1121 não entram na base.`);
+  }
+  return O;
+}
+function paiDe(s, cod) { const p = cod.split('.'); while (p.length > 1) { p.pop(); const a = contaOf(s, p.join('.')); if (a) return a; } return null; }
+function dispDoc(s, d, per, usoId) {
+  let usado = 0;
+  for (const p of Object.keys(s.comps).sort()) { if (p > per) break; for (const u of s.comps[p].usos) { if (p === per && u.id === usoId) return r2(pn(d.vDed) - usado); if (u.doc === d.id) usado += pn(u.v); } }
+  return r2(pn(d.vDed) - usado);
+}
+function usadoDoc(s, d) { let t = 0; for (const C of Object.values(s.comps)) for (const u of C.usos) if (u.doc === d.id) t += pn(u.v); return r2(t); }
+
+function transmitir(s, per, modo, dataFixa, soValidar) {
+  const rk = x => ({D1001: 0, D1011: 1, D1101: 2, D1106: 3, D1121: 4, D1199: 9})[x.k] ?? 5;
+  const L = listaEventos(s, per).filter(x => x.status !== 'ok').sort((a, b) => rk(a) - rk(b));
+  const res = [];
+  if (!L.length) return {lote: null, res};
+  const prot = soValidar ? '' : `${(modo === 'fixa' ? dataFixa : dataAuto(s, per, L[L.length - 1])).replace(/-/g, '')}.${pad(++s.seq.lote, 10)}`;
+  for (const x0 of L) {
+    const x = listaEventos(s, per).find(y => y.k === x0.k) || x0;
+    const dt = modo === 'fixa' ? dataFixa : dataAuto(s, per, x);
+    const oc = validar(s, per, x, dt), er = oc.filter(o => o.tipo === 'erro');
+    if (soValidar) { res.push({x, oc, dt, ok: !er.length}); continue; }
+    const prev = stOf(s, per, x.k) || {};
+    if (er.length) { setSt(s, per, x.k, {...prev, rej: {hash: x.h, oc, dt, prot, id: novoId(s, dt)}}); res.push({x, oc, dt, ok: false}); continue; }
+    const seq = prev.rec ? (prev.seq || 0) + 1 : 0;
+    const nv = {rec: novoRecibo(s, per), seq, recAnt: prev.rec || null, hash: x.h, dt, prot, oc, id: novoId(s, dt)};
+    if (x.grp === 'tra') nv.ch = x.g.ch;
+    setSt(s, per, x.k, nv);
+    if (x.k === 'D1199') { const C = s.comps[per]; AP = null; const R = ap()[per]; C.fechada = true; C.snap = {rec: nv.rec, dt, t: R.t, b: Object.values(R.b).filter(B => !B.vazio || B.usd || B.ger).map(B => ({cod: B.cod, vbcC: B.vbcC, vbcI: B.vbcI, ger: B.ger, usd: B.usd, cbs: B.cbs, uf: B.uf, mun: B.mun, al: B.al}))}; }
+    res.push({x, oc, dt, ok: true, rec: nv.rec});
+  }
+  if (!soValidar) { s.lotes.unshift({prot, per, quando: hoje(), modo, n: res.length, ok: res.filter(r => r.ok).length, ev: res.map(r => ({ev: r.x.ev, nome: r.x.nome, ok: r.ok, rec: r.rec || '', oc: r.oc.filter(o => o.tipo === 'erro').map(o => o.r)}))}); s.lotes = s.lotes.slice(0, 40); }
+  return {lote: prot, res};
+}
+function reabrir(s, per) {
+  const C = s.comps[per]; if (!C.fechada) return null;
+  const dt = hoje() > per ? hoje() : prazoMensal(s, per), rec = novoRecibo(s, per);
+  C.ev.D1198 = [...(C.ev.D1198 || []), {rec, dt, id: novoId(s, dt), recFech: C.ev.D1199 && C.ev.D1199.rec}];
+  C.fechada = false; C.reab = (C.reab || 0) + 1;
+  s.lotes.unshift({prot: `${dt.replace(/-/g, '')}.${pad(++s.seq.lote, 10)}`, per, quando: hoje(), modo: 'reabertura', n: 1, ok: 1, ev: [{ev: 'D-1198', nome: 'Reabertura da apuração', ok: true, rec, oc: []}]});
+  return rec;
+}
+
+// ===================== XML =====================
+const xe = e;
+function ideEv(s, tpOper, fin) { return `    <ideEvento>${fin ? `<finEvt>${fin}</finEvt>` : `<tpOper>${tpOper}</tpOper>`}<tpAmb>${s.contrib.tpAmb}</tpAmb><aplicEmi>1</aplicEmi><verAplic>${xe(s.contrib.verAplic)}</verAplic></ideEvento>\n    <ideContrib><nrInsc>${raiz(s)}</nrInsc></ideContrib>`; }
+function natOf(s, a) { if (a.tipo === 'A') return a.cat === 'rec' || a.cat === 'trans' ? 'C' : 'D'; const f = s.contas.find(b => b.tipo === 'A' && b.cod.startsWith(a.cod + '.')); return f ? natOf(s, f) : 'C'; }
+function xmlEvento(s, per, x) {
+  const C = s.comps[per], st = x.st || {}, id = (st.rej && st.rej.hash === x.h ? st.rej.id : st.id) || novoIdPrev(s, per), retif = st.rec && st.hash !== x.h;
+  const tp = retif || (st.rec && x.grp === 'cad') ? 2 : 1; let b = '';
+  const rc = retif ? `\n    <!-- retificação: substitui o recibo ${st.rec} -->` : '';
+  if (x.k === 'D1001') {
+    const c = s.contrib, R = REGS[c.reg];
+    const grp = c.reg === 'fin' ? 'servFinanc' : c.reg === 'saude' ? 'plAssistSaude' : 'concPrognost';
+    b = `  <evtInfoContrib id="${id}">\n${ideEv(s, tp)}${rc}\n    <idePeriodo><iniValid>${xe(c.iniValid)}</iniValid></idePeriodo>\n    <infoContrib>\n      <regTribPrinc>${R.reg}</regTribPrinc>${c.reg === 'prog' ? '  <!-- código ilustrativo -->' : ''}\n      <${grp}>${c.reg !== 'fin' ? `  <!-- ${R.tab} -->` : ''}\n${c.ativ.map(a => `        <tpAtividades>${xe(a)}</tpAtividades>`).join('\n')}\n      </${grp}>\n    </infoContrib>\n  </evtInfoContrib>`;
+  } else if (x.k === 'D1011') {
+    b = `  <evtPGCC id="${id}">\n${ideEv(s, tp)}${rc}\n    <idePeriodo><iniValid>${xe(s.contrib.iniValid)}</iniValid></idePeriodo>\n    <infoPGCC>\n      <planoCtaRef>${xe(s.ref)}</planoCtaRef>\n      <infoContas>\n` +
+      s.contas.map(a => `        <infoConta>\n          <cCta>${xe(a.cod)}</cCta><nomeCta>${xe(a.nome)}</nomeCta>\n          <indCta>${a.tipo}</indCta><nivelCta>${a.cod.split('.').length}</nivelCta><natCta>${natOf(s, a)}</natCta>${a.tipo === 'A' ? `<codTrib>${a.codTrib ? xe(a.codTrib) : '[Tabela 11]'}</codTrib>` : ''}<iniVig>${xe(s.contrib.iniValid)}</iniVig>${a.tipo === 'A' && a.codBC ? `\n          <!-- no simulador: ${xe(CATN[a.cat] || a.cat)} · codBC ${xe(a.codBC)}${a.doc ? ' · exige D-1121' : ''}${a.atv ? ' · vem do D-1106' : ''} -->` : ''}\n        </infoConta>`).join('\n') + `\n      </infoContas>\n    </infoPGCC>\n  </evtPGCC>`;
+  } else if (x.k === 'D1101') {
+    const linhas = s.contas.filter(a => a.tipo === 'A').map(a => {
+      const v = r2(valorConta(s, C, a)); if (!v) return '';
+      let ini = 0; for (const p of Object.keys(s.comps).sort()) { if (p >= per) break; if (p.slice(0, 4) === per.slice(0, 4)) ini += valorConta(s, s.comps[p], a); }
+      const n = natOf(s, a), cr = n === 'C' ? v : 0, db = n === 'D' ? v : 0;
+      return `        <infoConta>\n          <cCta>${xe(a.cod)}</cCta>\n          <natSaldoInic>${n}</natSaldoInic><vSaldoInic>${x2(ini)}</vSaldoInic>\n          <vMovDebt>${x2(db)}</vMovDebt><vMovCred>${x2(cr)}</vMovCred>\n          <natSaldoFinal>${n}</natSaldoFinal><vSaldoFinal>${x2(ini + v)}</vSaldoFinal>\n          <natVApur>${n}</natVApur><vApur>${x2(Math.abs(v))}</vApur>\n        </infoConta>`;
+    }).filter(Boolean).join('\n');
+    b = `  <evtBalancete id="${id}">\n${ideEv(s, tp)}${rc}\n    <idePeriodo><perApur>${per}</perApur></idePeriodo>\n    <infoBalancete>\n      <infoContas>\n${linhas}\n      </infoContas>\n    </infoBalancete>\n  </evtBalancete>`;
+  } else if (x.k === 'D1106') {
+    b = `  <evtAplicResTec id="${id}">\n${ideEv(s, tp)}${rc}\n    <idePeriodo><perApur>${per}</perApur></idePeriodo>\n    <infoAplicResTec>\n      <infoAplic>\n` + C.ativos.map(t => `        <detAtivo>\n          <idAtivo>${xe(t.cod)}</idAtivo><dtBase>${per}-${pad(lastDay(per))}</dtBase><cCta>${xe(t.conta)}</cCta>\n          <descAtivo>${xe(t.desc)}</descAtivo>\n          <vSaldoInic>${x2(pn(t.sIni))}</vSaldoInic><vRendPerReceb>${x2(pn(t.liq))}</vRendPerReceb><vVarMensal>${x2(pn(t.rend))}</vVarMensal>\n          <vSaldoFinal>${x2(pn(t.sIni) + pn(t.rend) - pn(t.liq))}</vSaldoFinal>\n          <vApur>${x2(pn(t.liq))}</vApur>   <!-- só o rendimento efetivamente liquidado entra na base -->\n        </detAtivo>`).join('\n') + `\n      </infoAplic>\n    </infoAplicResTec>\n  </evtAplicResTec>`;
+  } else if (x.k === 'D1121') {
+    const porDoc = {}; for (const u of C.usos) (porDoc[u.doc] = porDoc[u.doc] || []).push(u);
+    b = `  <evtRelDeducoes id="${id}">\n    <ideEvento><tpEnvio>${retif ? 2 : 1}</tpEnvio><tpAmb>${s.contrib.tpAmb}</tpAmb><aplicEmi>1</aplicEmi><verAplic>${xe(s.contrib.verAplic)}</verAplic></ideEvento>\n    <ideContrib><nrInsc>${raiz(s)}</nrInsc></ideContrib>${rc}\n    <idePeriodo><perApur>${per}</perApur></idePeriodo>\n    <infoDeducoes>\n` +
+      Object.entries(porDoc).map(([did, us]) => { const d = s.docs.find(z => z.id === did) || {chave: '', tipo: '', dt: '', vOper: 0, vDed: 0, emit: '?'};
+        return `      <infoDeducao>   <!-- ${xe(d.emit)} -->\n        <chDFe>${xe(d.chave)}</chDFe>\n        <infoDFe><tpDFe>${xe(d.tipo)}</tpDFe><dtEmi>${xe(d.dt)}</dtEmi></infoDFe>\n        <detDeducao>\n          <vOper>${x2(pn(d.vOper))}</vOper>\n` + us.map(u => `          <desdobDeducao><cCta>${xe(u.conta)}</cCta><vDedTotal>${x2(pn(d.vDed))}</vDedTotal><vDed>${x2(pn(u.v))}</vDed></desdobDeducao>`).join('\n') + `\n        </detDeducao>\n      </infoDeducao>`; }).join('\n') + `\n    </infoDeducoes>\n  </evtRelDeducoes>`;
+  } else if (x.grp === 'tra') {
+    const g = x.g, K = KIND[g.kind], adq = g.adq, docA = adq ? dig(adq.doc) : '';
+    const partes = g.kind === 'prog' ? `        <!-- apostadores não identificados: crédito vedado (art. 247) -->` : `        <idePartes>\n          <infoAdq>${docA.length === 11 ? `<CPF>${docA}</CPF>` : `<CNPJ>${docA}</CNPJ>`}</infoAdq>   <!-- ${xe(adq ? adq.nome : '')} -->\n        </idePartes>`;
+    const det = g.ops.map((op, i) => { const k = opCalc(s, per, op), v = op.v;
+      const q = (g.kind === 'cred' || g.kind === 'antec') ? `\n            <qualifOper><indMoedaEstr>${v.moeda ? 1 : 0}</indMoedaEstr></qualifOper>` : g.kind === 'saude' ? `\n            <qualifOper><!-- plano coletivo empresarial${v.emp ? ', destinado a empregados' : ''} --></qualifOper>` : g.kind === 'prog' ? `\n            <!-- modalidade: ${xe(v.modal || '')} -->` : '';
+      return `          <detOper>\n            <seq>${pad(i + 1, 3)}</seq>\n            <dhOper>${per}-${pad(op.dia)}T10:${pad(10 + i % 50)}:00.000-03:00</dhOper>${q}\n            <gBC><vBCApur>${x2(k.vbc)}</vBCApur></gBC>   <!-- ${xe(k.memo)} -->\n            <gTributos>\n              <vBCTrib>${x2(k.vbc)}</vBCTrib>\n              <pIBSMunTrib>${x6(k.al.mun)}</pIBSMunTrib><vIBSMunTrib>${x2(k.inf.mun)}</vIBSMunTrib>\n              <pIBSUFTrib>${x6(k.al.uf)}</pIBSUFTrib><vIBSUFTrib>${x2(k.inf.uf)}</vIBSUFTrib>\n              <pCBSTrib>${x6(k.al.cbs)}</pCBSTrib><vCBSTrib>${x2(k.inf.cbs)}</vCBSTrib>\n            </gTributos>\n          </detOper>`; }).join('\n');
+    b = `  <${K.tag} id="${id}">${K.tagOk ? '' : '   <!-- nome do elemento ilustrativo -->'}\n${ideEv(s, 0, g.fin)}\n    <idePeriodo><perApur>${per}</perApur><subPer>${g.b.sp}</subPer></idePeriodo>   <!-- bloco ${g.b.txt}; prazo ${fD(g.b.prazo)} -->\n    <infoOper>\n      <gOper>\n        <chAgrup>${g.ch}</chAgrup>\n        <codBC>${xe(g.codBC)}</codBC>\n${partes}\n        <dadosOper>\n${det}\n        </dadosOper>\n      </gOper>\n    </infoOper>\n  </${K.tag}>`;
+  } else if (x.k === 'D1199') {
+    const R = ap()[per], comBCN = Object.values(R.b).filter(B => B.c.t === 'm' && (B.usd || (B.estoque.length && !B.ger) || (!B.usar)));
+    const inf = comBCN.length ? `    <infoFechamento>\n      <gUtilizBCN>\n` + comBCN.map(B => ['C', 'I'].map(t => `        <infoBCN><codBCNRaiz>${xe(B.cod)}${t}</codBCNRaiz><usarBCNAcum>${B.usar ? 1 : 0}</usarBCNAcum><metodoAproveit>0</metodoAproveit></infoBCN>`).join('\n')).join('\n') + `\n      </gUtilizBCN>\n    </infoFechamento>` : `    <!-- sem infoFechamento: não há base negativa acumulada a usar -->`;
+    b = `  <evtFechMensal id="${id}">\n${ideEv(s, tp)}${rc}\n    <idePeriodo><perApur>${per}</perApur></idePeriodo>\n${inf}\n  </evtFechMensal>`;
+  }
+  return b;
+}
+function novoIdPrev(s, per) { return 'ID1' + raiz(s) + '0000' + (prazoMensal(s, per)).replace(/-/g, '') + '101500' + pad(s.seq.ev + 1, 13); }
+const CATN = {rec: 'receita tributável', trans: 'receita de transição (só IBS)', ded: 'dedução da base', nd: 'sem efeito na base', S: 'sintética'};
+function xmlRetorno(s, per, x) {
+  const st = x.st; if (!st) return '';
+  const rej = st.rej && st.rej.hash === x.h && !(st.rec && st.hash === x.h);
+  const tag = x.grp === 'cad' ? 'evtRetornoTabela' : x.k === 'D1121' ? 'evtRetornoDeducoes' : x.grp === 'tra' ? 'evtRetornoTransac' : x.k === 'D1199' ? 'evtRetornoMensal' : 'evtRetornoBalan';
+  const cod = {D1101: 'D-9101', D1106: 'D-9101', D1121: 'D-9112', D1199: 'D-9199'}[x.k] || (x.grp === 'tra' ? 'D-9209' : 'retorno de tabela');
+  const ocs = (rej ? st.rej.oc : (st.oc || [])).map(o => `      <ocorrencias>\n        <codigo>${xe(o.r)}</codigo>\n        <descricao>${xe(o.m)}</descricao>\n        <tipo>${o.tipo === 'erro' ? 1 : 2}</tipo>${o.loc ? `\n        <localizacao>${xe(o.loc)}</localizacao>` : ''}\n      </ocorrencias>`).join('\n');
+  const dt = rej ? st.rej.dt : st.dt;
+  let b = `<${tag}>   <!-- ${cod} · retorno simulado -->\n  <ideContrib><nrInsc>${raiz(s)}</nrInsc></ideContrib>\n  <ideStatus>\n    <cdRetorno>${rej ? 0 : 1}</cdRetorno><descRetorno>${rej ? 'Erro' : 'Sucesso'}</descRetorno>${ocs ? '\n' + ocs : ''}\n  </ideStatus>\n`;
+  if (rej) return b + `  <infoRecEv><tpEv>${x.ev}</tpEv><protocoloLote>${xe(st.rej.prot)}</protocoloLote></infoRecEv>\n</${tag}>`;
+  b += `  <infoRecEv>\n    <nrRecibo>${st.rec}</nrRecibo><seqEvento>${pad(st.seq || 0)}</seqEvento>${st.recAnt ? `<nrReciboAnt>${st.recAnt}</nrReciboAnt>` : ''}\n    <protocoloLote>${xe(st.prot)}</protocoloLote><dhRecepcao>${dt}T14:02:11-03:00</dhRecepcao><dhProcess>${dt}T14:02:58-03:00</dhProcess>\n    <tpEv>${x.ev}</tpEv><hash>${x.h}</hash>\n  </infoRecEv>\n`;
+  if (x.k === 'D1121') {
+    const C = s.comps[per], ds = [...new Set(C.usos.map(u => u.doc))].map(id => s.docs.find(d => d.id === id)).filter(Boolean);
+    b += `  <infoEvento>\n` + ds.map(d => { const inf = C.usos.filter(u => u.doc === d.id).reduce((t, u) => t + pn(u.v), 0), disp = dispDoc(s, d, per, C.usos.find(u => u.doc === d.id).id);
+      return `    <infoSaldo><chDFe>${d.chave}</chDFe><vDedTotal>${x2(d.vDed)}</vDedTotal><vDedAcum>${x2(pn(d.vDed) - disp)}</vDedAcum><vDisponivel>${x2(disp)}</vDisponivel><vDedInformado>${x2(inf)}</vDedInformado></infoSaldo>`; }).join('\n') + `\n  </infoEvento>\n`;
+  }
+  if (x.k === 'D1199' && s.comps[per].snap) {
+    const sn = s.comps[per].snap, C = s.comps[per];
+    b += `  <infoEvento>\n    <infoAdic>${C.ev.D1101 ? `<nrReciboBalancete>${C.ev.D1101.rec}</nrReciboBalancete>` : ''}${C.ev.D1106 ? `<nrReciboAplicFin>${C.ev.D1106.rec}</nrReciboAplicFin>` : ''}</infoAdic>\n    <infoTot>\n` +
+      sn.b.map(B => `      <detBC>\n        <codBC>${B.cod}</codBC>\n        <gBCIBS><vBCIBS>${x2(B.vbcI)}</vBCIBS><vBCNIBS>${x2(B.ger)}</vBCNIBS><vDedBCN>${x2(B.usd)}</vDedBCN></gBCIBS>\n        <gBCCBS><vBCCBS>${x2(B.vbcC)}</vBCCBS><vBCNCBS>${x2(B.ger)}</vBCNCBS><vDedBCN>${x2(B.usd)}</vDedBCN></gBCCBS>\n        <totalTributos><vIBSUF>${x2(B.uf)}</vIBSUF><vIBSMun>${x2(B.mun)}</vIBSMun><vCBS>${x2(B.cbs)}</vCBS></totalTributos>\n      </detBC>`).join('\n') +
+      `\n    </infoTot>\n    <totalTributosGeral><vIBSUF>${x2(sn.t.uf)}</vIBSUF><vIBSMun>${x2(sn.t.mun)}</vIBSMun><vCBS>${x2(sn.t.cbs)}</vCBS><vTotal>${x2(sn.t.trib)}</vTotal></totalTributosGeral>\n  </infoEvento>\n`;
+  }
+  return b + `</${tag}>`;
+}
+function xmlLote(s, per, L) {
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!-- Lote DeRE gerado pelo simulador (${perN(per)}). O lote não é assinado; cada evento é assinado (XMLDSig enveloped, RSA-SHA256, certificado ICP-Brasil) no elemento que tem o atributo id. Namespace e versão conforme o XSD oficial. -->\n<envioLoteEventos>\n  <ideContribuinte><nrInsc>${raiz(s)}</nrInsc></ideContribuinte>\n  <eventos>\n` +
+    L.map(x => `    <evento>\n${xmlEvento(s, per, x).split('\n').map(l => '    ' + l).join('\n')}\n      <!-- <Signature xmlns="http://www.w3.org/2000/09/xmldsig#">…</Signature> -->\n    </evento>`).join('\n') + `\n  </eventos>\n</envioLoteEventos>\n`;
+}
+
+// ===================== PERSISTÊNCIA =====================
+const LS = 'dere-erp-v1';
+const CLOUD = {db: null, uid: null}; let DL = null, saveT = null; const cloudT = {}, cloudBusy = {};
+const SITE = !(window.claude && typeof window.claude.use === 'function');
+const XE = SITE ? '.xml' : '.xml.txt';
+if (SITE) DL = {save: async ({filename, data}) => { const tipo = /\.json$/.test(filename) ? 'application/json' : /\.csv$/.test(filename) ? 'text/csv' : /\.xml$/.test(filename) ? 'application/xml' : 'text/plain'; const url = URL.createObjectURL(new Blob([data], {type: tipo + ';charset=utf-8'})); const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); return {status: 'saved'}; }};
+function setSave(t) { const el = $('#saveSt'); if (el && t) el.textContent = t; }
+function salvar(s) {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => { try { localStorage.setItem(LS, JSON.stringify(S)); if (!CLOUD.db) setSave('Salvo neste navegador'); } catch (err) { if (!CLOUD.db) setSave('Sem armazenamento: exporte o JSON'); } }, 250);
+  if (s && CLOUD.db && !s.ex) agendarNuvem(s.id);
+}
+function agendarNuvem(id) { clearTimeout(cloudT[id]); cloudT[id] = setTimeout(() => gravarNuvem(id), 1500); }
+async function gravarNuvem(id) {
+  if (cloudBusy[id]) { agendarNuvem(id); return; }
+  const s = S.sims.find(x => x.id === id); if (!s || !CLOUD.db) return;
+  const body = JSON.stringify(s);
+  if (body.length > 240000) { setSave('Simulação grande demais para a conta: fica neste navegador'); return; }
+  cloudBusy[id] = 1; setSave('Salvando na sua conta…');
+  try { await CLOUD.db.doc(`data/users/${CLOUD.uid}/${id}`).set({nome: s.nome, upd: s.upd, json: body}); setSave('Salvo na sua conta'); }
+  catch (err) { if (err && (err.code === 'invalid_argument' || err.code === 'revoked' || err.code === 'not_granted')) { CLOUD.db = null; setSave('Salvo neste navegador'); } else setSave(err && err.code === 'quota_exceeded' ? 'Limite da conta atingido: exporte e exclua simulações' : 'Não salvou na conta; ficou neste navegador'); }
+  finally { cloudBusy[id] = 0; }
+}
+async function apagarNuvem(id) { if (!CLOUD.db) return; try { await CLOUD.db.doc(`data/users/${CLOUD.uid}/${id}`).delete(); } catch (err) {} }
+async function iniciarNuvem() {
+  if (!window.claude || typeof window.claude.use !== 'function') return;
+  try {
+    claude.use('downloads').then(d => { DL = d || null; if (DL) render(); }).catch(() => {});
+    const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
+    if (!db || !user) return;
+    const id = await user.id(); if (!id) return;
+    CLOUD.db = db; CLOUD.uid = id; setSave('Sincronizando com sua conta…');
+    let fim = false; const tm = setTimeout(() => { if (!fim) setSave('Conta indisponível agora: salvo neste navegador'); }, 10000);
+    const snap = await db.collection('data/users/' + id).get(); fim = true; clearTimeout(tm);
+    let mudou = false; const ids = new Set();
+    for (const d of snap.docs) { const b = d.data(); if (!b || !b.json) continue; try { const s = JSON.parse(b.json); ids.add(s.id); const l = S.sims.find(x => x.id === s.id); if (!l) { S.sims.push(s); mudou = true; } else if ((s.upd || 0) > (l.upd || 0)) { Object.assign(l, s); mudou = true; } } catch (err) {} }
+    if (ids.size) { const antes = S.sims.length; S.sims = S.sims.filter(s => !s.ex || ids.has(s.id)); if (S.sims.length !== antes) { mudou = true; if (!sim() || !S.sims.some(s => s.id === S.cur)) S.cur = S.sims[0].id; } }
+    for (const s of S.sims) if (!ids.has(s.id) && !s.ex) agendarNuvem(s.id);
+    setSave('Salvo na sua conta'); if (mudou) { AP = null; salvar(); render(); }
+  } catch (err) { setSave('Salvo neste navegador'); }
+}
+function touch() { const s = sim(); s.upd = Date.now(); s.ex = false; AP = null; salvar(s); }
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.remove('hide'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.add('hide'), 2600); }
+async function copiar(txt, nome) {
+  try { await navigator.clipboard.writeText(txt); toast('Copiado'); }
+  catch (err) { modal('Copiar manualmente', `<p class="sm mut">O navegador não liberou a área de transferência. Selecione o texto abaixo e copie.</p><textarea readonly style="min-height:50vh">${e(txt)}</textarea>`); }
+}
+async function baixar(nome, txt) {
+  if (!DL) return copiar(txt);
+  try { await DL.save({filename: nome, data: txt}); toast('Arquivo entregue para download'); }
+  catch (err) { if (err && err.code === 'declined') toast('Download cancelado'); else if (err && err.code === 'host_unavailable') toast('Este app não salva arquivos; abra no navegador'); else copiar(txt); }
+}
+const btnArq = (nome, a, extra = '') => `<button class="btn sm" type="button" data-a="${a}" data-mode="copy" ${extra}>Copiar</button>${DL ? `<button class="btn sm" type="button" data-a="${a}" data-mode="dl" data-nome="${e(nome)}" ${extra}>Baixar</button>` : ''}`;
+
+// ===================== MODAL =====================
+let PEND = null;
+function modal(title, body, foot = '') {
+  $('#modal').innerHTML = `<div class="modal" data-a="modal-bg"><div class="box" role="dialog" aria-modal="true" aria-label="${e(title)}"><div class="mh"><h3>${e(title)}</h3><button class="x" type="button" data-a="modal-x" aria-label="Fechar">×</button></div><div id="mb">${body}</div>${foot ? `<div class="row" style="margin-top:16px;justify-content:flex-end">${foot}</div>` : ''}</div></div>`;
+  setTimeout(() => { const f = $('#modal .box input:not([type=checkbox]), #modal .box select'); (f || $('#modal .x'))?.focus(); }, 30);
+}
+function fechar() { $('#modal').innerHTML = ''; PEND = null; }
+function confirmar(msg, ok, fn) { PEND = fn; modal('Confirmar', `<p>${msg}</p>`, `<button class="btn" type="button" data-a="modal-x">Cancelar</button><button class="btn act" type="button" data-a="pend-ok">${e(ok)}</button>`); }
+const mv = n => { const el = $(`#modal [name="${n}"]`); return el ? (el.type === 'checkbox' ? el.checked : el.value) : ''; };
+
+// ===================== MOLDURA =====================
+const VIEWS = [['painel', 'Painel'], ['simulacoes', 'Simulações'], ['cadastro', 'Cadastro'], ['contas', 'Plano de contas'], ['balancete', 'Balancete'], ['operacoes', 'Operações'], ['deducoes', 'Deduções'], ['apuracao', 'Apuração'], ['eventos', 'Eventos'], ['prazos', 'Prazos'], ['parametros', 'Parâmetros'], ['manual', 'Manual']];
+let VIEW = 'painel', LAST = null, OPF = 'todas', TPLSEL = 'banco', MODO = 'auto', DTFIXA = '';
+const BADGE = {ok: ['ok', 'Processado'], pend: ['pe', 'Pendente'], rej: ['er', 'Rejeitado'], alt: ['pe', 'Alterado: retificar']};
+const bdg = st => `<span class="b ${BADGE[st][0]}">${BADGE[st][1]}</span>`;
+function route() { const h = location.hash.slice(1); VIEW = VIEWS.some(v => v[0] === h) ? h : 'painel'; render(); }
+function render() {
+  const s = sim(); if (!s) return;
+  if (!s.comps[s.per]) s.per = Object.keys(s.comps).sort()[0];
+  renderBand(); renderTabs();
+  const f = VW[VIEW] || VW.painel;
+  try { $('#main').innerHTML = f(s); } catch (err) { $('#main').innerHTML = `<div class="note err">Erro ao montar esta tela: ${e(err.message)}</div>`; console.error(err); }
+}
+function renderTabs() {
+  const s = sim(), pend = listaEventos(s, s.per).filter(x => x.status !== 'ok').length;
+  $('#tabs').innerHTML = VIEWS.map(([k, n]) => `<a href="#${k}" ${k === VIEW ? 'aria-current="page"' : ''}>${n}${k === 'eventos' && pend ? `<span class="cnt">${pend}</span>` : ''}</a>`).join('');
+}
+function renderBand() {
+  const s = sim(), C = compOf(s), R = ap()[s.per], T = R.t;
+  $('#selSim').innerHTML = S.sims.map(x => `<option value="${e(x.id)}" ${x.id === s.id ? 'selected' : ''}>${e(x.nome)}</option>`).join('');
+  $('#selComp').innerHTML = Object.keys(s.comps).sort().map(p => `<option value="${p}" ${p === s.per ? 'selected' : ''}>${perN(p)}${s.comps[p].fechada ? ' · fechada' : ''}</option>`).join('');
+  const recT = r2(T.rec + T.trans), ef = recT ? T.trib / recT * 100 : 0, mx = Math.max(recT, 1);
+  const fl = [['Receitas', recT], ['Deduções', T.ded], ['ISS', T.iss], ['BCN usada', T.usd], ['Base (vBC)', T.vbcI], ['Tributos', T.trib]];
+  $('#hero').innerHTML = `<div><div class="k">Tributos de ${perN(s.per)} · ${e(s.contrib.razao)} · ${C.fechada ? 'fechada pelo D-1199' : 'competência aberta'}</div>
+    <div class="big">${fR(T.trib)}</div>
+    <div class="split"><span class="chip"><span class="dot" style="background:var(--cbs)"></span>CBS ${fm(T.cbs)}</span><span class="chip"><span class="dot" style="background:var(--uf)"></span>IBS UF ${fm(T.uf)}</span><span class="chip"><span class="dot" style="background:var(--mun);outline:1px solid var(--bandInk)"></span>IBS Mun ${fm(T.mun)}</span></div>
+    <div class="sub" style="margin-top:8px">${REGS[s.contrib.reg].nome} · carga de ${fp(ef, 2, 2)} sobre a receita${T.ger ? ` · base negativa de ${fR(T.ger)} gerada` : ''}</div></div>
+    <div class="flow" aria-label="Da receita ao tributo">${fl.map(([n, v], i) => `<div class="r ${i === 5 ? 't' : ''}"><span>${n}</span><span class="bar"><i style="width:${Math.min(100, Math.max(v > 0 ? 0.6 : 0, v / mx * 100)).toFixed(2)}%"></i></span><span class="n">${fk(v)}</span></div>`).join('')}</div>`;
+}
+const vh = (t, p, act = '') => `<div class="vh"><div><h2>${t}</h2>${p ? `<p>${p}</p>` : ''}</div>${act ? `<div class="row">${act}</div>` : ''}</div>`;
+const fechadaNota = C => C.fechada ? `<div class="note err">Competência fechada pelo D-1199 (recibo <span class="mono">${e(C.ev.D1199 && C.ev.D1199.rec)}</span>). Para alterar valores, reabra a apuração com o D-1198 na aba Eventos. <button class="btn sm" type="button" data-a="ev-reabrir">Reabrir agora</button></div>` : '';
+const regsDe = s => s.contrib.reg === 'saude' ? ['saude', 'funer', 'animal'] : [s.contrib.reg];
+
+// ===================== TELAS =====================
+const VW = {};
+VW.painel = s => {
+  const A = ap(), pers = Object.keys(s.comps).sort(), R = A[s.per], mx = Math.max(1, ...pers.map(p => A[p].t.trib));
+  const bars = pers.map(p => { const t = A[p].t, h = v => (v / mx * 100).toFixed(2); return `<button class="col" type="button" data-a="comp" data-p="${p}" aria-pressed="${p === s.per}" aria-label="${perN(p)}: ${fR(t.trib)}"><span class="v">${fk(t.trib)}</span><span class="stk"><i style="height:${h(t.mun)}%;background:var(--mun)"></i><i style="height:${h(t.uf)}%;background:var(--uf)"></i><i style="height:${h(t.cbs)}%;background:var(--cbs)"></i></span><span class="lb">${MES[+p.slice(5) - 1]}/${p.slice(2, 4)}</span></button>`; }).join('');
+  const L = listaEventos(s, s.per), cnt = st => L.filter(x => x.status === st).length;
+  const al = [];
+  if (cnt('rej')) al.push(['er', `${cnt('rej')} evento(s) rejeitado(s)`, 'eventos']);
+  if (cnt('alt')) al.push(['pe', `${cnt('alt')} evento(s) alterado(s) depois do envio: retifique`, 'eventos']);
+  if (cnt('pend')) al.push(['pe', `${cnt('pend')} evento(s) ainda não enviado(s)`, 'eventos']);
+  for (const a of R.al) al.push([a.t === 'erro' ? 'er' : 'pe', a.m, a.v]);
+  for (const [cod, st] of Object.entries(R.estoque)) for (const x of st) { const left = s.par.bcnMeses - perDiff(x.orig, s.per); if (left <= 6) al.push(['pe', `BCN de ${perN(x.orig)} (${cod}, ${fR(x.v)}) expira em ${left} mês(es)`, 'apuracao']); }
+  const bases = Object.values(R.b).filter(B => !B.vazio);
+  const bcn = Object.entries(R.estoque).flatMap(([cod, st]) => st.map(x => ({cod, ...x})));
+  const prox = L.filter(x => x.status !== 'ok' && x.prazo).sort((a, b) => a.prazo.localeCompare(b.prazo)).slice(0, 5);
+  return vh(`Painel de ${perN(s.per)}`, `${e(s.nome)} · ${e(s.contrib.razao)} (${fDoc(s.contrib.cnpj)}). Toque num mês do gráfico para trocar de competência. Primeira vez aqui? Veja o <a href="#manual">Manual</a>.`) +
+  `<div class="grid"><div class="card"><h3>Tributos por competência</h3><div class="bars">${bars}</div><div class="leg"><span><span class="dot" style="background:var(--cbs)"></span> CBS</span><span><span class="dot" style="background:var(--uf)"></span> IBS UF</span><span><span class="dot" style="background:var(--mun)"></span> IBS Mun</span></div></div>
+   <div class="card"><h3>O que pede atenção</h3>${al.length ? `<div class="list">${al.slice(0, 8).map(([t, m, v]) => `<a class="item click" href="#${v}" style="text-decoration:none;color:inherit"><span class="sm">${e(m)}</span><span class="b ${t}">${t === 'er' ? 'Erro' : 'Ver'}</span></a>`).join('')}</div>` : '<p class="mut">Tudo em dia nesta competência: eventos processados e sem alertas.</p>'}</div></div>
+  <div class="card" style="margin-top:14px"><h3>Resumo por base de cálculo</h3>${bases.length ? `<table class="stack"><thead><tr><th>codBC</th><th>Base</th><th class="n">Receitas</th><th class="n">Deduções</th><th class="n">vBC</th><th class="n">Tributos</th></tr></thead><tbody>${bases.map(B => `<tr><td class="mono">${e(B.cod)}</td><td>${e(B.c.d)}</td><td class="n">${fm(B.g.rec + B.g.trans)}</td><td class="n">${fm(B.g.ded + B.iss)}</td><td class="n">${fm(B.vbcI)}</td><td class="n">${fm(B.trib)}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td></td><td class="n">${fm(R.t.rec + R.t.trans)}</td><td class="n">${fm(R.t.ded + R.t.iss)}</td><td class="n">${fm(R.t.vbcI)}</td><td class="n">${fm(R.t.trib)}</td></tr></tbody></table>` : '<p class="mut">Sem valores no balancete desta competência. Comece pelo <a href="#balancete">Balancete</a>.</p>'}</div>
+  <div class="grid" style="margin-top:14px"><div class="card"><h3>Próximos prazos</h3>${prox.length ? `<div class="list">${prox.map(x => `<div class="item"><div><div class="t">${fD(x.prazo)} · ${x.ev}</div><div class="d">${e(x.nome)}</div></div>${bdg(x.status)}</div>`).join('')}</div>` : '<p class="mut">Nenhum evento pendente com prazo.</p>'}</div>
+   <div class="card"><h3>Base negativa a compensar</h3>${bcn.length ? `<table><thead><tr><th>codBC</th><th>Origem</th><th class="n">Saldo</th><th>Vence</th></tr></thead><tbody>${bcn.map(x => `<tr><td class="mono">${e(x.cod)}</td><td>${perN(x.orig)}</td><td class="n">${fm(x.v)}</td><td>${perN(perAdd(x.orig, s.par.bcnMeses))}</td></tr>`).join('')}</tbody></table><p class="sm mut">Base negativa abate bases positivas dos meses seguintes por até 5 anos, sem atualização (LC 214, art. 301).</p>` : '<p class="mut">Sem estoque de base negativa ao fim desta competência.</p>'}</div></div>`;
+};
+
+VW.simulacoes = s => {
+  const A = {}; const tot = x => { const ap2 = apurarTudo(x); return Object.values(ap2).reduce((t, R) => ({rec: t.rec + R.t.rec + R.t.trans, vbc: t.vbc + R.t.vbcI, trib: t.trib + R.t.trib}), {rec: 0, vbc: 0, trib: 0}); };
+  const rows = S.sims.map(x => ({x, t: tot(x)}));
+  return vh('Simulações', 'Crie quantas quiser, de qualquer regime específico. Cada uma tem cadastro, plano de contas, meses, eventos e parâmetros próprios.') +
+  `<div class="card"><h3>Nova simulação</h3><div class="tpl" role="group" aria-label="Modelos">${TPL.map(t => `<button type="button" data-a="tpl" data-t="${t.id}" aria-pressed="${t.id === TPLSEL}"><b>${e(t.nome)}</b><span>${e(t.sub)}</span><br><span class="tag" style="margin-top:6px;display:inline-block">${e(REGS[t.reg].nome)}</span></button>`).join('')}</div>
+   <div class="f3" style="margin-top:14px"><label class="fld"><span>Nome da simulação</span><input type="text" id="nsNome" value="${e((TPL.find(t => t.id === TPLSEL) || TPL[0]).nome)}"></label><label class="fld"><span>Primeira competência (AAAA-MM)</span><input type="text" id="nsIni" value="2027-01" inputmode="numeric" pattern="\\d{4}-\\d{2}"></label><div class="fld"><span>&nbsp;</span><button class="btn pri" type="button" data-a="sim-criar">Criar e abrir</button></div></div>
+   <p class="sm mut">Os valores dos modelos são fictícios, montados para exercitar as regras. Mudar a primeira competência desloca todos os meses do modelo.</p></div>
+  <div class="card" style="margin-top:14px"><h3>Suas simulações</h3><div class="list">${rows.map(({x, t}) => `<div class="item"><div><div class="t">${e(x.nome)}${x.id === s.id ? ' <span class="b ok">aberta</span>' : ''}</div><div class="d">${e(REGS[x.contrib.reg].nome)} · ${Object.keys(x.comps).length} competência(s) · tributos ${fR(t.trib)}</div></div>
+     <div class="row" style="justify-content:flex-end">${x.id !== s.id ? `<button class="btn sm pri" type="button" data-a="sim-abrir" data-id="${x.id}">Abrir</button>` : ''}<button class="btn sm" type="button" data-a="sim-ren" data-id="${x.id}">Renomear</button><button class="btn sm" type="button" data-a="sim-dup" data-id="${x.id}">Duplicar</button><button class="btn sm" type="button" data-a="sim-exp" data-id="${x.id}">JSON</button><button class="btn sm dng" type="button" data-a="sim-del" data-id="${x.id}">Excluir</button></div></div>`).join('')}</div></div>
+  <div class="card" style="margin-top:14px"><h3>Comparar simulações</h3><table class="stack"><thead><tr><th>Simulação</th><th>Regime</th><th class="n">Meses</th><th class="n">Receitas</th><th class="n">Base (vBC IBS)</th><th class="n">Tributos</th><th class="n">Carga</th></tr></thead><tbody>${rows.map(({x, t}) => `<tr><td>${e(x.nome)}</td><td>${e(REGS[x.contrib.reg].nome)}</td><td class="n">${Object.keys(x.comps).length}</td><td class="n">${fm(t.rec)}</td><td class="n">${fm(t.vbc)}</td><td class="n">${fm(t.trib)}</td><td class="n">${fp(t.rec ? t.trib / t.rec * 100 : 0, 2, 2)}</td></tr>`).join('')}</tbody></table><p class="sm mut">Carga = tributos ÷ receitas tributáveis, somando todas as competências de cada simulação. Duplique uma simulação e mude um parâmetro para comparar cenários.</p></div>
+  <div class="card" style="margin-top:14px"><h3>Importar simulação (JSON)</h3><label class="fld"><span>Arquivo .json exportado por este ERP</span><input type="file" id="impFile" accept=".json,application/json"></label><label class="fld"><span>Ou cole o JSON</span><textarea id="impTxt" placeholder='{"id": "...", "nome": "...", ...}'></textarea></label><button class="btn" type="button" data-a="sim-imp">Importar texto colado</button></div>`;
+};
+
+VW.cadastro = s => {
+  const c = s.contrib, st = listaEventos(s, s.per).filter(x => x.grp === 'cad');
+  return vh('Cadastro do contribuinte', 'Dados do evento D-1001 (Informações do Contribuinte). É o primeiro evento: sem ele processado, todos os outros são rejeitados (regra EXISTE_INFO_CONTRIBUINTE).') +
+  `<div class="row" style="margin-bottom:12px">${st.map(x => `<span class="chip">${x.ev} ${bdg(x.status)}</span>`).join('')}</div>
+  <div class="grid"><div class="card"><h3>Identificação</h3>
+   <label class="fld"><span>Razão social</span><input type="text" data-c="contrib" data-f="razao" data-key="c-razao" value="${e(c.razao)}"></label>
+   <div class="fld"><span>CNPJ (a raiz de 8 dígitos vai em nrInsc)</span><div class="row"><input type="text" style="flex:1" data-c="contrib" data-f="cnpj" data-key="c-cnpj" inputmode="numeric" value="${e(fDoc(c.cnpj))}"><button class="btn" type="button" data-a="gen-cnpj">Gerar CNPJ válido</button></div>${cnpjOk(c.cnpj) ? '' : '<span class="b er" style="justify-self:start">Dígito verificador inválido (DV_CNPJ)</span>'}</div>
+   <div class="f2"><label class="fld"><span>Município (código IBGE)</span><input type="text" data-c="contrib" data-f="mun" data-key="c-mun" inputmode="numeric" value="${e(c.mun)}"></label><label class="fld"><span>UF</span><input type="text" data-c="contrib" data-f="uf" data-key="c-uf" value="${e(c.uf)}" maxlength="2"></label></div>
+   <div class="f2"><label class="fld"><span>Alíquota do ISS no município (%)</span><input type="text" class="num" data-c="contrib" data-f="iss" data-key="c-iss" inputmode="decimal" value="${e(String(c.iss).replace('.', ','))}"></label><label class="fld"><span>Início da validade (iniValid)</span><input type="text" data-c="contrib" data-f="iniValid" data-key="c-ini" value="${e(c.iniValid)}"></label></div>
+   <div class="f2"><label class="fld"><span>Ambiente (tpAmb)</span><select data-c="contrib" data-f="tpAmb"><option value="2" ${c.tpAmb === '2' ? 'selected' : ''}>2 · Produção restrita</option><option value="1" ${c.tpAmb === '1' ? 'selected' : ''}>1 · Produção</option></select></label><label class="fld"><span>Versão do aplicativo (verAplic)</span><input type="text" data-c="contrib" data-f="verAplic" data-key="c-ver" value="${e(c.verAplic)}"></label></div>
+   <p class="sm mut">A alíquota do ISS é usada para calcular o ISS das bases “com ISS” enquanto ele existir (até 2032) e define o redutor do art. 233, § 10.</p></div>
+  <div class="card"><h3>Regime e atividades</h3>
+   <label class="fld"><span>Regime principal (regTribPrinc)</span><select data-c="contrib" data-f="reg">${Object.entries(REGS).map(([k, r]) => `<option value="${k}" ${k === c.reg ? 'selected' : ''}>${r.reg} · ${r.nome}</option>`).join('')}</select></label>
+   <p class="sm mut">${REGS[c.reg].art}. Atividades da ${REGS[c.reg].tab}.</p>
+   <div role="group" aria-label="Atividades">${ATIV.filter(a => a[2] === c.reg).map(a => `<label class="chk"><input type="checkbox" data-c="ativ" value="${a[0]}" ${c.ativ.includes(a[0]) ? 'checked' : ''}><span><span class="mono">${a[0]}</span> · ${e(a[1])}</span></label>`).join('')}</div></div></div>`;
+};
+
+const catLbl = {rec: 'Receita', trans: 'Transição (só IBS)', ded: 'Dedução', nd: 'Sem efeito'};
+VW.contas = s => {
+  const oc = validar(s, s.per, {k: 'D1011', grp: 'cad'}, hoje()).filter(o => o.r !== 'EXISTE_INFO_CONTRIBUINTE');
+  const st = listaEventos(s, s.per).find(x => x.k === 'D1011');
+  return vh('Plano de contas (PGCC)', 'Evento D-1011. Cada conta analítica diz, pelo codTrib e pelo codBC, como entra na base: receita, dedução ou nada. Contas sintéticas só organizam.', `<button class="btn pri" type="button" data-a="conta-nova">+ Conta</button>`) +
+  `<div class="row" style="margin-bottom:12px"><span class="chip">D-1011 ${bdg(st.status)}</span><label class="row sm">Plano referencial (planoCtaRef) <select data-c="ref" style="width:auto">${['COSIF', 'ANS', 'SUSEP', 'SPED'].map(r => `<option ${r === s.ref ? 'selected' : ''}>${r}</option>`).join('')}</select></label></div>
+  ${oc.length ? `<div class="note ${oc.some(o => o.tipo === 'erro') ? 'err' : ''}"><b>Validação do plano</b><ul class="oc">${oc.map(o => `<li><span class="mono">${e(o.r)}</span> ${e(o.m)}</li>`).join('')}</ul></div>` : '<div class="note okk">Plano sem erros de estrutura.</div>'}
+  <div class="list">${s.contas.length ? [...s.contas].sort((a, b) => a.cod.localeCompare(b.cod, 'pt-BR', {numeric: true})).map(a => `<button type="button" class="item click" data-a="conta-edit" data-k="${e(a.cod)}" style="text-align:left;padding-left:${12 + (a.cod.split('.').length - 1) * 14}px"><div><div class="t"><span class="mono">${e(a.cod)}</span> ${e(a.nome)}</div><div class="d">${a.tipo === 'S' ? 'Sintética' : `${catLbl[a.cat]}${a.codBC ? ` · codBC ${e(a.codBC)}` : ''}${a.codTrib ? ` · codTrib ${e(a.codTrib)}` : ''}`}</div></div><div class="row">${a.doc ? '<span class="tag w">D-1121</span>' : ''}${a.atv ? '<span class="tag">D-1106</span>' : ''}<span class="tag">${a.tipo}</span></div></button>`).join('') : '<p class="mut">Nenhuma conta. Toque em “+ Conta” para começar.</p>'}</div>`;
+};
+
+VW.balancete = s => {
+  const C = compOf(s), R = ap()[s.per], dis = C.fechada ? 'disabled' : '';
+  const sec = [['Receitas', a => a.cat === 'rec' || a.cat === 'trans'], ['Deduções', a => a.cat === 'ded'], ['Sem efeito na base', a => a.cat === 'nd']];
+  const an = s.contas.filter(a => a.tipo === 'A').sort((a, b) => a.cod.localeCompare(b.cod, 'pt-BR', {numeric: true}));
+  const rows = sec.map(([n, f]) => { const L = an.filter(f); if (!L.length) return ''; const tot = L.reduce((t, a) => t + valorConta(s, C, a), 0);
+    return `<tr class="sh"><td colspan="3" style="padding-top:16px"><b>${n}</b></td></tr>` + L.map(a => `<tr><td class="mono">${e(a.cod)}</td><td>${e(a.nome)}<div class="sm mut">${catLbl[a.cat]}${a.codBC ? ` · codBC ${e(a.codBC)}` : ''}${a.doc ? ' · <span class="tag w">exige D-1121</span>' : ''}</div></td><td class="n">${a.atv ? `<span title="Soma dos rendimentos liquidados no D-1106">${fm(valorConta(s, C, a))}</span> <span class="tag">D-1106</span>` : `<input type="text" class="num" inputmode="decimal" data-c="bal" data-k="${e(a.cod)}" data-key="bal-${e(a.cod)}" value="${C.bal[a.cod] ? fm(C.bal[a.cod]) : ''}" placeholder="0,00" aria-label="Valor de ${e(a.nome)}" ${dis}>`}</td></tr>`).join('') + `<tr class="tot"><td colspan="2">Total de ${n.toLowerCase()}</td><td class="n">${fm(tot)}</td></tr>`; }).join('');
+  const issB = Object.values(R.b).filter(B => B.c.iss && B.g.rec > 0);
+  const atvC = s.contas.filter(a => a.tipo === 'A' && a.atv);
+  return vh(`Balancete de ${perN(s.per)}`, 'Evento D-1101: o valor apurado no mês (vApur) de cada conta analítica. É daqui que a apuração tira receitas e deduções.', `<button class="btn" type="button" data-a="bal-copiar" ${dis}>Copiar do mês anterior</button><button class="btn dng" type="button" data-a="bal-zerar" ${dis}>Zerar</button>`) + fechadaNota(C) +
+  `<div class="card">${an.length ? `<table class="stack"><thead><tr><th>Conta</th><th>Nome e efeito na base</th><th class="n">vApur</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="mut">Cadastre contas analíticas no <a href="#contas">Plano de contas</a>.</p>'}</div>
+  ${issB.length ? `<div class="card" style="margin-top:14px"><h3>ISS das bases com ISS</h3><p class="sm mut">O valor do serviço tributado exclui IBS, CBS e ISS (art. 233, § 9º). Automático = receitas × ${fp(pn(s.contrib.iss))}. Informe outro valor se o ISS efetivo foi diferente.</p><table class="stack"><thead><tr><th>codBC</th><th class="n">Receitas</th><th class="n">ISS automático</th><th class="n">ISS informado</th></tr></thead><tbody>${issB.map(B => `<tr><td class="mono">${e(B.cod)}</td><td class="n">${fm(B.g.rec)}</td><td class="n">${fm(r2(B.g.rec * pn(s.contrib.iss) / 100))}</td><td class="n"><input type="text" class="num" inputmode="decimal" data-c="issov" data-k="${e(B.cod)}" data-key="iss-${e(B.cod)}" value="${C.iss[B.cod] !== undefined && C.iss[B.cod] !== '' ? fm(C.iss[B.cod]) : ''}" placeholder="automático" ${dis}></td></tr>`).join('')}</tbody></table></div>` : ''}
+  <div class="card" style="margin-top:14px"><h3>Aplicações vinculadas (D-1106)</h3><p class="sm mut">Ativos garantidores e reservas técnicas. Só o rendimento efetivamente liquidado entra na base (LC 214, art. 235, I, b, na saúde). ${atvC.length ? '' : 'Para usar, marque uma conta de receita como “vem do D-1106” no plano de contas.'}</p>
+   ${C.ativos.length ? `<table class="stack"><thead><tr><th>Ativo</th><th>Descrição</th><th>Conta</th><th class="n">Saldo inicial</th><th class="n">Rendimento do mês</th><th class="n">Rendimento liquidado</th><th></th></tr></thead><tbody>${C.ativos.map(t => `<tr><td><input type="text" data-c="atv" data-id="${t.id}" data-f="cod" data-key="atv-cod-${t.id}" value="${e(t.cod)}" ${dis}></td><td><input type="text" data-c="atv" data-id="${t.id}" data-f="desc" data-key="atv-desc-${t.id}" value="${e(t.desc)}" ${dis}></td><td><select data-c="atv" data-id="${t.id}" data-f="conta" ${dis}>${s.contas.filter(a => a.tipo === 'A' && (a.atv || a.cat === 'rec')).map(a => `<option value="${e(a.cod)}" ${a.cod === t.conta ? 'selected' : ''}>${e(a.cod)}</option>`).join('')}</select></td>${['sIni', 'rend', 'liq'].map(f => `<td class="n"><input type="text" class="num" inputmode="decimal" data-c="atv" data-id="${t.id}" data-f="${f}" data-key="atv-${f}-${t.id}" value="${fm(t[f])}" ${dis}></td>`).join('')}<td><button class="btn sm dng" type="button" data-a="atv-del" data-id="${t.id}" ${dis}>Remover</button></td></tr>`).join('')}</tbody></table>` : ''}
+   <button class="btn" type="button" data-a="atv-novo" style="margin-top:10px" ${dis || (atvC.length ? '' : 'disabled')}>+ Ativo</button></div>`;
+};
+
+VW.operacoes = s => {
+  const C = compOf(s), per = s.per, dis = C.fechada ? 'disabled' : '';
+  const evs = [...new Set(C.ops.map(o => KIND[o.kind].ev))].sort();
+  const ops = C.ops.filter(o => OPF === 'todas' || KIND[o.kind].ev === OPF).sort((a, b) => a.dia - b.dia);
+  const G = grupos(s, per), L = listaEventos(s, per);
+  const cred = {}; for (const o of C.ops) { const k = opCalc(s, per, o), a = adqOf(s, o.adq), key = o.adq || '-'; const z = cred[key] || (cred[key] = {a, n: 0, trib: 0, cr: 0, mot: {}}); z.n++; z.trib = r2(z.trib + k.sg * (k.inf.cbs + k.inf.uf + k.inf.mun)); z.cr = r2(z.cr + k.credito); z.mot[k.mot] = (z.mot[k.mot] || 0) + 1; }
+  return vh(`Operações de ${perN(per)}`, 'Eventos transacionais: cada operação identifica o adquirente e os tributos que ele pode tomar como crédito. Agrupadas por adquirente, base e bloco de dias (chAgrup).', `<button class="btn pri" type="button" data-a="op-nova" ${dis}>+ Operação</button><button class="btn" type="button" data-a="op-gerar" ${dis}>Gerar exemplos</button>`) + fechadaNota(C) +
+  `<div class="seg" role="group" aria-label="Filtrar por evento" style="margin-bottom:12px">${['todas', ...evs].map(v => `<button type="button" data-a="op-filtro" data-v="${v}" aria-pressed="${OPF === v}">${v === 'todas' ? 'Todas' : v}</button>`).join('')}</div>
+  <div class="list">${ops.length ? ops.map(o => { const k = opCalc(s, per, o), a = adqOf(s, o.adq);
+    return `<button type="button" class="item click" data-a="op-edit" data-id="${o.id}" style="text-align:left"><div><div class="t">${pad(o.dia)}/${per.slice(5)} · ${KIND[o.kind].ev} · ${e(a ? a.nome : (o.kind === 'prog' ? (o.v.modal || 'Prognósticos') : 'sem adquirente'))}${o.fin !== '11' ? ` <span class="tag w">${o.fin === '31' ? 'devolução' : 'cancelamento'}</span>` : ''}</div><div class="d">codBC ${e(o.codBC)} · ${e(k.memo)} · ${k.credito ? `crédito ${fR(k.credito)}` : `sem crédito: ${e(k.mot)}`}</div></div><div class="n"><div>${fm(k.vbc)}</div><div class="d">tributos ${fm(k.trib)}</div></div></button>`; }).join('') : `<p class="mut">Nenhuma operação ${OPF === 'todas' ? 'nesta competência' : 'deste evento'}. Use “+ Operação” ou “Gerar exemplos”.</p>`}</div>
+  ${G.length ? `<div class="card" style="margin-top:14px"><h3>Agrupamento e prazos</h3><div class="scroll"><table class="stack"><thead><tr><th>Bloco</th><th>Evento</th><th>Adquirente</th><th class="n">Ops</th><th>Prazo</th><th>Situação</th><th>chAgrup</th></tr></thead><tbody>${G.map(g => { const x = L.find(y => y.k === g.k); return `<tr><td>${g.b.sp} · ${g.b.txt}</td><td>${KIND[g.kind].ev}${g.fin !== '11' ? ` (${g.fin})` : ''}</td><td>${e(g.adq ? g.adq.nome : '—')}</td><td class="n">${g.ops.length}</td><td>${fD(g.b.prazo)}</td><td>${bdg(x.status)}</td><td class="mono" title="${g.ch}">…${g.ch.slice(-16)}</td></tr>`; }).join('')}</tbody></table></div><p class="sm mut">Blocos de ${s.par.bloco} dias com ${s.par.prazoBloco} dias para envio; arranjos de pagamento em blocos de ${s.par.blocoArr} + ${s.par.prazoArr} dias. Até 999 operações por chAgrup (VALIDAR_CHAVE_AGRUP_SEQ); acima disso o ERP abre nova série.</p></div>` : ''}
+  ${C.ops.length ? `<div class="card" style="margin-top:14px"><h3>Crédito dos adquirentes</h3><table class="stack"><thead><tr><th>Adquirente</th><th>Tipo</th><th class="n">Ops</th><th class="n">Tributos informados</th><th class="n">Crédito</th><th>Motivo principal</th></tr></thead><tbody>${Object.values(cred).map(z => `<tr><td>${e(z.a ? z.a.nome : '—')}</td><td>${z.a ? TPADQ[z.a.tipo] : '—'}</td><td class="n">${z.n}</td><td class="n">${fm(z.trib)}</td><td class="n">${fm(z.cr)}</td><td class="sm">${e(Object.entries(z.mot).sort((a, b) => b[1] - a[1])[0][0])}</td></tr>`).join('')}</tbody></table><p class="sm mut">Crédito só para PJ no regime regular, nas hipóteses da lei: juros acima da Selic (art. 194), deságio acima da curva DI (arts. 196 e 219), tarifas (art. 198), arrendamento (art. 203), consórcio (art. 205), arranjos (art. 218), mercados (art. 221), plano de saúde para empregados (art. 238, parágrafo único). Seguros e saúde usam aqui uma estimativa proporcional (base ÷ receitas do mês).</p></div>` : ''}
+  <div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h3>Adquirentes</h3><button class="btn sm" type="button" data-a="adq-novo">+ Adquirente</button></div><div class="list">${s.adqs.length ? s.adqs.map(a => `<button type="button" class="item click" data-a="adq-edit" data-id="${a.id}" style="text-align:left"><div><div class="t">${e(a.nome)}</div><div class="d">${fDoc(a.doc)} · ${TPADQ[a.tipo]}</div></div>${docOk(a.doc) ? '' : '<span class="b er">Documento inválido</span>'}</button>`).join('') : '<p class="mut">Nenhum adquirente cadastrado.</p>'}</div></div>`;
+};
+
+VW.deducoes = s => {
+  const C = compOf(s), per = s.per, R = ap()[per], dis = C.fechada ? 'disabled' : '';
+  const contas = s.contas.filter(a => a.tipo === 'A' && a.cat === 'ded' && a.doc);
+  return vh('Deduções documentadas (D-1121)', 'Deduções que dependem de documento fiscal (NFS-e, NF-e, CT-e) são relacionadas no D-1121. O sistema controla o saldo de cada documento: o que já foi deduzido não pode ser usado de novo.', `<button class="btn pri" type="button" data-a="doc-novo">+ Documento</button><button class="btn" type="button" data-a="uso-novo" ${dis || (s.docs.length ? '' : 'disabled')}>+ Uso no mês</button>`) + fechadaNota(C) +
+  `<div class="card"><h3>Conciliação do mês: balancete × D-1121</h3>${contas.length ? `<table class="stack"><thead><tr><th>Conta</th><th class="n">Balancete</th><th class="n">Informado no D-1121</th><th class="n">Reconhecido</th><th class="n">Fora da base</th></tr></thead><tbody>${contas.map(a => { const v = r2(valorConta(s, C, a)), u = r2(C.usos.filter(x => x.conta === a.cod).reduce((t, x) => t + pn(x.v), 0)), rec = Math.min(v, u); return `<tr><td><span class="mono">${e(a.cod)}</span> ${e(a.nome)}</td><td class="n">${fm(v)}</td><td class="n">${fm(u)}</td><td class="n">${fm(rec)}</td><td class="n">${v - rec > 0.004 ? `<span class="b er">${fm(v - rec)}</span>` : '0,00'}</td></tr>`; }).join('')}</tbody></table>` : '<p class="mut">Nenhuma conta de dedução marcada como “exige D-1121” no plano de contas.</p>'}</div>
+  <div class="card" style="margin-top:14px"><h3>Usos em ${perN(per)}</h3>${C.usos.length ? `<table class="stack"><thead><tr><th>Documento</th><th>Conta</th><th class="n">Disponível antes</th><th class="n">Usado agora</th><th></th></tr></thead><tbody>${C.usos.map(u => { const d = s.docs.find(z => z.id === u.doc), disp = d ? dispDoc(s, d, per, u.id) : 0; return `<tr><td>${e(d ? d.emit : 'documento removido')}<div class="sm mut mono">${d ? e(d.chave.slice(0, 12)) + '…' + e(d.chave.slice(-8)) : ''}</div></td><td class="mono">${e(u.conta)}</td><td class="n">${fm(disp)}</td><td class="n">${pn(u.v) > disp + 0.004 ? `<span class="b er">${fm(u.v)}</span>` : fm(u.v)}</td><td><button class="btn sm" type="button" data-a="uso-edit" data-id="${u.id}" ${dis}>Editar</button></td></tr>`; }).join('')}</tbody></table>` : '<p class="mut">Nenhum uso de documento nesta competência.</p>'}</div>
+  <div class="card" style="margin-top:14px"><h3>Documentos e saldos</h3><div class="list">${s.docs.length ? s.docs.map(d => { const us = usadoDoc(s, d), disp = r2(pn(d.vDed) - us); return `<button type="button" class="item click" data-a="doc-edit" data-id="${d.id}" style="text-align:left"><div><div class="t">${e(d.emit)}</div><div class="d">${e(d.tipo)} de ${fD(d.dt)} · conta ${e(d.conta)} · usado ${fm(us)} de ${fm(d.vDed)}</div><div class="d mono">${e(d.chave)}</div></div><div class="n"><div>${fm(disp)}</div><div class="d">disponível</div></div></button>`; }).join('') : '<p class="mut">Nenhum documento cadastrado.</p>'}</div></div>`;
+};
+
+VW.apuracao = s => {
+  const C = compOf(s), per = s.per, R = ap()[per], bases = Object.values(R.b);
+  const memo = B => { const c = B.c, al = B.al, m = [];
+    const L = (t, v, cls = '') => m.push(`<span class="${cls}">${t}</span><span class="n ${cls}">${v}</span>`);
+    L('Receitas tributáveis', fm(B.g.rec)); m.push(`<span class="lg">${B.g.L.filter(x => x.a.cat === 'rec').map(x => `${e(x.a.cod)} ${e(x.a.nome)}: ${fm(x.v)}`).join(' · ')}</span>`);
+    if (B.g.trans) L('Receitas de transição (só IBS)', fm(B.g.trans));
+    if (B.g.ded || B.g.glosa) { L('(−) Deduções reconhecidas', fm(B.g.ded), 's'); if (B.g.glosa) m.push(`<span class="lg">${fm(B.g.dedBal)} no balancete; ${fm(B.g.glosa)} sem lastro no D-1121 ficaram fora</span>`); }
+    if (B.iss) L('(−) ISS do período', fm(B.iss), 's');
+    L('= Resultado do mês', fm(B.bruta), 'eq');
+    if (B.ger) L('Base negativa gerada (vai para o estoque)', fm(B.ger), 's');
+    if (B.usd) { L('(−) Base negativa aproveitada (PEPS)', fm(B.usd), 's'); m.push(`<span class="lg">${B.usos.map(u => `${perN(u.orig)}: ${fm(u.v)}`).join(' · ')}</span>`); }
+    if (c.gd) { L('= Base antes do ajuste', fm(B.liq), 'eq'); L(`÷ (1 + ${fp(al.soma)}) para tirar IBS e CBS da própria base`, String(r6(B.F)).replace('.', ','), 's'); }
+    L('vBC da CBS', fm(B.vbcC), 'eq'); if (B.vbcT) L('vBC do IBS (inclui transição)', fm(B.vbcI));
+    L(`CBS ${fp(al.cbs, 2)}`, fm(B.cbs)); L(`IBS UF ${fp(al.uf, 2)}`, fm(B.uf)); L(`IBS Mun ${fp(al.mun, 2)}`, fm(B.mun)); L('Tributos da base', fm(B.trib), 'eq');
+    m.push(`<span class="lg">Alíquotas de ${al.y}: ${e(al.f)}. Base legal: LC 214, ${e(c.art)}${c.t === 'm' ? '; base negativa: art. 301' : ''}${c.gd ? '; valor sem tributos: art. 233, § 9º' : ''}.</span>`);
+    return `<div class="memo">${m.join('')}</div>`; };
+  const sn = C.snap, dif = sn && Math.abs(sn.t.trib - R.t.trib) > 0.009;
+  return vh(`Apuração de ${perN(per)}`, 'O que a administração tributária calcula a partir do balancete, das deduções e do fechamento, e devolve no D-9199. Cada base tem sua memória de cálculo.', `<a class="btn act" href="#eventos">Ir para o fechamento</a>`) +
+  (sn ? `<div class="note ${dif ? 'err' : 'okk'}">D-9199 recebido: ${fR(sn.t.trib)} confessados (recibo <span class="mono">${e(sn.rec)}</span>).${dif ? ` A apuração atual dá ${fR(R.t.trib)}: reabra e retifique.` : ''}</div>` : '') +
+  `<div class="grid">${bases.filter(B => !B.vazio || B.estoque.length).map(B => `<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><h3><span class="mono">${e(B.cod)}</span> ${e(B.c.d)}</h3>${B.c.ok ? '' : '<span class="tag w">código a conferir</span>'}</div>${memo(B)}
+    ${B.c.t === 'm' ? `<label class="chk" style="margin-top:8px"><input type="checkbox" data-c="bcnoff" data-k="${e(B.cod)}" ${B.usar ? 'checked' : ''} ${C.fechada ? 'disabled' : ''}><span>Usar base negativa acumulada (usarBCNAcum = 1)${B.estoque.length ? `: estoque final ${fm(B.estoque.reduce((t, x) => t + x.v, 0))}` : ''}</span></label>` : ''}</div>`).join('') || '<div class="card"><p class="mut">Sem bases nesta competência.</p></div>'}</div>
+  <div class="card" style="margin-top:14px"><h3>Total da competência</h3><div class="kv"><span>CBS</span><span class="r">${fm(R.t.cbs)}</span><span>IBS UF</span><span class="r">${fm(R.t.uf)}</span><span>IBS Mun</span><span class="r">${fm(R.t.mun)}</span><span class="tt">Total</span><span class="tt r">${fm(R.t.trib)}</span></div>
+   <div class="row" style="margin-top:12px">${btnArq(`DeRE_apuracao_${per}.csv`, 'csv-apur')}</div></div>`;
+};
+
+VW.eventos = s => {
+  const C = compOf(s), per = s.per, L = listaEventos(s, per);
+  if (!DTFIXA) DTFIXA = `${perAdd(per, 1)}-10`;
+  const grp = [['cad', 'Cadastro'], ['men', 'Periódicos do mês'], ['tra', 'Transacionais'], ['fec', 'Fechamento']];
+  const row = x => { const st = x.st || {}; const rec = st.rec && x.status !== 'pend' ? `recibo ${st.rec}${st.seq ? ` · seq ${pad(st.seq)}` : ''}` : '';
+    const oc = x.status === 'rej' ? st.rej.oc.filter(o => o.tipo === 'erro') : x.status === 'ok' ? (st.oc || []).filter(o => o.tipo === 'aviso') : [];
+    return `<div class="ev"><span class="code">${x.ev}</span><div><div>${e(x.nome)}</div><div class="sm mut">${x.prazo ? `prazo ${fD(x.prazo)}` : 'antes dos demais'}${rec ? ` · <span class="mono">${e(rec)}</span>` : ''}</div>${oc.length ? `<ul class="oc">${oc.map(o => `<li><span class="mono">${e(o.r)}</span> ${e(o.m)}</li>`).join('')}</ul>` : ''}</div><div class="act">${bdg(x.status)}<button class="btn sm" type="button" data-a="ev-xml" data-k="${e(x.k)}">XML</button>${x.st && (x.st.rec || x.st.rej) ? `<button class="btn sm" type="button" data-a="ev-ret" data-k="${e(x.k)}">Retorno</button>` : ''}</div></div>`; };
+  const pend = L.filter(x => x.status !== 'ok').length;
+  return vh(`Eventos de ${perN(per)}`, 'Monte, valide e transmita os eventos em lote. A transmissão é simulada: o ERP aplica as regras de validação, gera protocolo, recibos e os retornos D-9xxx.') +
+  `<div class="card"><h3>Transmissão</h3><div class="row" style="margin-bottom:10px"><div class="seg" role="group" aria-label="Data de envio"><button type="button" data-a="modo" data-v="auto" aria-pressed="${MODO === 'auto'}">No prazo de cada evento</button><button type="button" data-a="modo" data-v="fixa" aria-pressed="${MODO === 'fixa'}">Data fixa</button></div>${MODO === 'fixa' ? `<label class="row sm">Enviar em <input type="date" data-c="dtfixa" value="${DTFIXA}" style="width:auto"></label>` : ''}</div>
+   <p class="sm mut">${MODO === 'auto' ? 'Cada evento sai dentro do próprio prazo: transacionais 2 dias após o fim do bloco, mensais 3 dias antes do dia 15.' : 'Todos os eventos saem na data escolhida. Use para ver o que acontece fora do prazo ou antes do fim do mês (REJEITAR_PERAPUR_FUTURO).'}</p>
+   <div class="row"><button class="btn" type="button" data-a="ev-validar" ${pend ? '' : 'disabled'}>Validar sem enviar</button><button class="btn act" type="button" data-a="ev-transmitir" ${pend ? '' : 'disabled'}>Transmitir ${pend} pendente(s)</button></div><div class="row" style="margin-top:10px"><span class="sm mut">XML do lote ${pend ? 'pendente' : 'completo'}:</span>${btnArq(`DeRE_lote_${per}${XE}`, 'ev-lote')}</div></div>
+  ${LAST && LAST.per === per && LAST.sid === s.id ? `<div class="card" style="margin-top:14px"><h3>${LAST.val ? 'Resultado da validação' : `Lote ${e(LAST.lote)}`}</h3><div class="list">${LAST.res.map(r => `<div class="item"><div><div class="t">${r.x.ev} · ${e(r.x.nome)}</div><div class="d">${r.ok ? (r.rec ? `recibo ${e(r.rec)}` : 'sem erros') : 'rejeitado'} · data ${fD(r.dt)}</div>${r.oc.length ? `<ul class="oc">${r.oc.map(o => `<li><span class="b ${o.tipo === 'erro' ? 'er' : 'pe'}">${o.tipo}</span> <span class="mono">${e(o.r)}</span> ${e(o.m)}</li>`).join('')}</ul>` : ''}</div>${r.ok ? '<span class="b ok">cdRetorno 1</span>' : '<span class="b er">cdRetorno 0</span>'}</div>`).join('')}</div></div>` : ''}
+  ${C.fechada ? `<div class="note">Competência fechada. Para mudar qualquer valor, envie a reabertura (D-1198); depois, retifique os eventos e feche de novo. <button class="btn sm" type="button" data-a="ev-reabrir">Reabrir com D-1198</button></div>` : ''}
+  ${grp.map(([g, n]) => { const xs = L.filter(x => x.grp === g); return xs.length ? `<div class="card" style="margin-top:14px;padding:6px 4px"><h3 style="padding:10px 12px 0">${n}</h3>${xs.map(row).join('')}</div>` : ''; }).join('')}
+  ${(C.ev.D1198 || []).length ? `<div class="card" style="margin-top:14px"><h3>Reaberturas (D-1198)</h3>${C.ev.D1198.map(r => `<div class="sm">${fD(r.dt)} · recibo <span class="mono">${e(r.rec)}</span> · fechamento reaberto <span class="mono">${e(r.recFech || '')}</span></div>`).join('')}</div>` : ''}
+  <div class="card" style="margin-top:14px"><h3>Histórico de lotes</h3>${s.lotes.length ? `<div class="list">${s.lotes.slice(0, 12).map(l => `<div class="item"><div><div class="t">${l.modo === 'reabertura' ? 'Reabertura' : 'Lote'} <span class="mono">${e(l.prot)}</span> · ${perN(l.per)}</div><div class="d">${l.ev.map(v => `${v.ev}${v.ok ? '' : ' ✕'}`).join(' · ')}</div></div><span class="b ${l.ok === l.n ? 'ok' : 'er'}">${l.ok}/${l.n}</span></div>`).join('')}</div>` : '<p class="mut">Nenhum lote transmitido nesta simulação.</p>'}</div>`;
+};
+
+VW.prazos = s => {
+  const per = s.per, L = listaEventos(s, per).filter(x => x.prazo), hj = hoje();
+  const by = {}; for (const x of L) (by[x.prazo] = by[x.prazo] || []).push(x);
+  const dd = d => { const [y, m, dd2] = d.split('-').map(Number), t = new Date(y, m - 1, dd2), h = new Date(); h.setHours(0, 0, 0, 0); return Math.round((t - h) / 864e5); };
+  const SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  return vh(`Prazos de ${perN(per)}`, `Transacionais: blocos de ${s.par.bloco} dias com ${s.par.prazoBloco} dias para envio (arranjos: ${s.par.blocoArr} + ${s.par.prazoArr}). Mensais (D-1101, D-1106, D-1121, D-1199): até o dia ${s.par.diaMensal} do mês seguinte, sem prorrogação.`) +
+  `<div class="card"><div class="list">${Object.keys(by).sort().map(d => { const n = dd(d), [y, m, x] = d.split('-').map(Number); return `<div class="item" style="grid-template-columns:5.2em minmax(0,1fr) auto"><div><div style="font-weight:700;font-size:26px;line-height:1">${d.slice(8)}/${d.slice(5, 7)}</div><div class="sm mut">${SEM[new Date(y, m - 1, x).getDay()]} · ${n === 0 ? 'hoje' : n > 0 ? `em ${n} d` : `há ${-n} d`}</div></div><div>${by[d].map(z => `<div><span class="mono">${z.ev}</span> ${e(z.nome)}</div>`).join('')}</div><div class="list">${by[d].map(z => bdg(z.status)).join('')}</div></div>`; }).join('') || '<p class="mut">Sem eventos com prazo.</p>'}</div>
+   <p class="sm mut">D-1001 e D-1011 não têm prazo mensal: são enviados antes de tudo e de novo a cada alteração. Contagem de dias em relação à data de hoje (${fD(hj)}).</p></div>`;
+};
+
+VW.parametros = s => {
+  const P = s.par, usados = [...new Set([...s.contas.map(a => a.codBC), ...Object.values(s.comps).flatMap(C => C.ops.map(o => o.codBC))].filter(Boolean))].sort();
+  const inp = (y, f) => `<input type="text" class="num" inputmode="decimal" data-c="par" data-y="${y}" data-f="${f}" data-key="par-${y}-${f}" value="${String(P.anos[y][f]).replace('.', ',')}" aria-label="${f} ${y}">`;
+  return vh('Parâmetros da simulação', 'Alíquotas, fatores dos regimes, prazos e o catálogo de bases. Valem só para esta simulação: duplique-a para comparar cenários.', `<button class="btn dng" type="button" data-a="par-reset">Restaurar padrões</button>`) +
+  `<div class="card"><h3>Alíquotas por ano (%)</h3><div class="scroll"><table><thead><tr><th>Ano</th><th class="n">CBS</th><th class="n">IBS UF</th><th class="n">IBS Mun</th><th class="n">Soma serv. financeiros</th><th class="n">Redutor com ISS (p.p.)</th></tr></thead><tbody>${ANOS.map(y => `<tr><td>${y}${P.anos[y].teste ? ' <span class="tag">teste</span>' : ''}</td><td>${inp(y, 'cbs')}</td><td>${inp(y, 'uf')}</td><td>${inp(y, 'mun')}</td><td>${inp(y, 'fin')}</td><td>${inp(y, 'red')}</td></tr>`).join('')}</tbody></table></div>
+   <p class="sm mut">Soma e redutor dos serviços financeiros: LC 214, art. 233 e § 10 (10,85% em 2027–2028 até 12,50% em 2033). Em 2027–2028 o IBS é de 0,05% + 0,05% e a CBS fica com o restante. A CBS de 11,2% em 2027 parte da referência de 11,3% proposta pelo TCU, menos 0,1 p.p.; a fixação final cabe ao Senado. As referências de IBS de 2029 em diante são estimativas do simulador: edite à vontade. 2026 é o ano-teste (0,9% + 0,1%).</p></div>
+  <div class="grid" style="margin-top:14px"><div class="card"><h3>Fatores dos regimes</h3>${[['saude', 'Planos de saúde (redução de 60%, art. 237)'], ['funer', 'Planos funerários (art. 236)'], ['animal', 'Saúde animal (redução de 30%, art. 243)'], ['prog', 'Prognósticos (soma das referências, art. 246)']].map(([k, n]) => `<label class="fld"><span>${n}</span><input type="text" class="num" inputmode="decimal" data-c="fat" data-f="${k}" data-key="fat-${k}" value="${String(P.fat[k]).replace('.', ',')}"></label>`).join('')}
+   <label class="chk"><input type="checkbox" data-c="fatTeste" ${P.fatTeste ? 'checked' : ''}><span>Aplicar o fator também ao IBS de 0,10% de 2027–2028 (premissa do simulador)</span></label></div>
+   <div class="card"><h3>Prazos e base negativa</h3><div class="f2">${[['bloco', 'Dias por bloco transacional'], ['prazoBloco', 'Dias para enviar o bloco'], ['blocoArr', 'Dias por bloco (arranjos)'], ['prazoArr', 'Dias para enviar (arranjos)'], ['diaMensal', 'Dia do prazo mensal (M+1)'], ['bcnMeses', 'Validade da base negativa (meses)']].map(([k, n]) => `<label class="fld"><span>${n}</span><input type="number" min="1" data-c="parn" data-f="${k}" value="${P[k]}"></label>`).join('')}</div></div></div>
+  <div class="card" style="margin-top:14px"><h3>Alíquota total por base e ano</h3><div class="scroll"><table><thead><tr><th>codBC</th>${ANOS.map(y => `<th class="n">${y}</th>`).join('')}</tr></thead><tbody>${usados.map(c => `<tr><td class="mono">${e(c)}</td>${ANOS.map(y => `<td class="n">${fp(aliq(s, c, `${y}-01`).soma)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="9" class="mut">Nenhuma base em uso.</td></tr>`}</tbody></table></div></div>
+  <div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h3>Catálogo de bases (codBC)</h3><button class="btn sm" type="button" data-a="cat-nova">+ Base</button></div>
+   <p class="sm mut">Códigos “a conferir” vêm de faixas citadas no Manual da DeRE, sem o significado exato de cada número; “provisório” é um código criado pelo simulador. Confirme na Tabela de bases antes de usar fora daqui.</p>
+   <div class="list">${P.cat.map(c => `<button type="button" class="item click" data-a="cat-edit" data-k="${e(c.c)}" style="text-align:left"><div><div class="t"><span class="mono">${e(c.c)}</span> ${e(c.d)}</div><div class="d">${RFAT[c.r] || c.r} · ${c.t === 'm' ? 'margem' : 'preço'}${c.iss ? ' · com ISS' : ''}${c.gd ? ' · sem IBS/CBS na base' : ''} · crédito ${c.cr === 'sim' ? 'integral' : c.cr === 'prop' ? 'proporcional' : 'vedado'} · ${c.k.map(k => KIND[k].ev).join(', ')}${c.aliq !== '' ? ` · alíquota manual ${e(c.aliq)}%` : ''}</div></div><div class="row">${usados.includes(c.c) ? '<span class="tag">em uso</span>' : ''}${c.ok ? '' : '<span class="tag w">conferir</span>'}</div></button>`).join('')}</div></div>`;
+};
+
+
+VW.manual = s => vh('Manual rápido', 'Como abrir sem login, rodar um mês completo, fechar a apuração e testar cenários.') + `<div class="man">
+${SITE ? `<section class="card"><h3>1. Como os dados ficam salvos</h3><p>Esta é a versão site: abre direto, sem login. <b>As simulações ficam salvas no navegador deste aparelho.</b> Outro aparelho, outro navegador ou janela anônima começam com os exemplos. Para levar uma simulação: Simulações → JSON → Baixar; no destino, Simulações → Importar. Limpar os dados do navegador apaga o que estava salvo. Exporte o JSON de vez em quando como cópia de segurança.</p></section>` : `<section class="card"><h3>1. Acesso sem login</h3><p>O simulador abre sem login quando o link está como “Qualquer pessoa com o link”. O dono faz isso uma vez, pelo navegador ou pelo Claude Desktop (os apps de celular não mudam o compartilhamento):</p>
+<ol><li>No navegador, abra o ERP no claude.ai e toque em <b>Compartilhar</b>.</li><li>Em <b>Quem tem acesso</b>, escolha <b>Qualquer pessoa com o link</b>.</li><li>Copie o link e abra-o onde não dá para entrar com e-mail.</li></ol>
+<p class="sm mut">Planos Team e Enterprise: a opção só aparece se o administrador liberar o compartilhamento externo.</p>
+<p><b>Sem login, as simulações ficam salvas no navegador daquele aparelho.</b> Outro aparelho, outro navegador ou janela anônima começam com os exemplos. Para levar uma simulação: Simulações → JSON → Copiar ou Baixar; no destino, Simulações → Importar. Limpar os dados do navegador apaga o que estava ali. Com login, ficam na sua conta, visíveis só para você.</p></section>`}
+<section class="card"><h3>2. Primeiros passos</h3><ol><li><b>Faixa do topo:</b> a primeira caixa escolhe a simulação, a segunda o mês. <b>+ Mês</b> cria o mês seguinte.</li><li><b>Número grande:</b> CBS + IBS do mês; as barras mostram receitas → deduções → ISS → base negativa usada → base → tributos.</li><li><b>Abas:</b> no celular, arraste a barra de abas para o lado.</li><li><b>Exemplos prontos:</b> Factoring (jan a mar/2027), Operadora de saúde e Banco múltiplo (jan e fev/2027). Valores fictícios.</li></ol>
+<p><b>Teste rápido:</b> <a href="#eventos">Eventos</a> → <b>Transmitir pendentes</b> → <a href="#apuracao">Apuração</a>. O mês fecha e mostra o total confessado no D-9199.</p></section>
+<section class="card"><h3>3. Rotina de um mês</h3><table class="stack"><thead><tr><th>Aba</th><th>O que você faz</th><th>Evento</th></tr></thead><tbody>
+<tr><td><a href="#cadastro">Cadastro</a></td><td>Razão social, CNPJ (o botão gera um válido), município, alíquota do ISS, regime e atividades</td><td>D-1001</td></tr>
+<tr><td><a href="#contas">Plano de contas</a></td><td>Para cada conta analítica: efeito na base (receita, transição só IBS, dedução, sem efeito), codBC e, se for o caso, “exige D-1121” ou “vem do D-1106”</td><td>D-1011</td></tr>
+<tr><td><a href="#balancete">Balancete</a></td><td>Valor do mês de cada conta. ISS automático (receita × alíquota) ou informado. Nas aplicações vinculadas, só o rendimento liquidado entra na base</td><td>D-1101, D-1106</td></tr>
+<tr><td><a href="#operacoes">Operações</a></td><td><b>+ Operação</b>: tipo, base, dia, adquirente e valores; a prévia mostra base, tributos, crédito e prazo. <b>Gerar exemplos</b> cria até 2.000</td><td>D-2201 a D-2251, D-3201, D-4201</td></tr>
+<tr><td><a href="#deducoes">Deduções</a></td><td>Cadastre a nota (a chave pode ser gerada) e use parte dela no mês; o saldo da nota cai a cada uso</td><td>D-1121</td></tr></tbody></table>
+<p class="sm mut">Valores aceitam “1.234,56” ou “1234.56” e são gravados quando você sai do campo.</p></section>
+<section class="card"><h3>4. Apuração, transmissão e fechamento</h3><ol><li><a href="#apuracao">Apuração</a>: memória de cálculo por base (receitas − deduções − ISS; base negativa gerada ou aproveitada, a mais antiga primeiro; divisão por 1 + alíquota nas bases financeiras; tributos).</li><li><a href="#eventos">Eventos</a>: “No prazo de cada evento” envia tudo em dia; “Data fixa” provoca atraso ou envio antes do fim do mês.</li><li><b>Validar sem enviar</b> lista erros sem mudar nada; <b>Transmitir pendentes</b> processa o lote.</li><li><b>XML</b> mostra o evento e <b>Retorno</b> a resposta (D-9101, D-9112, D-9199, D-9209). O D-1199 aceito fecha o mês.</li><li>Corrigir mês fechado: <b>Reabrir com D-1198</b> → altere → eventos ficam “Alterado: retificar” → transmita de novo (seqEvento 01).</li></ol>
+<div class="row"><span class="chip">${bdg('pend')} não enviado</span><span class="chip">${bdg('ok')} aceito, com recibo</span><span class="chip">${bdg('rej')} veja as ocorrências</span><span class="chip">${bdg('alt')} reenviar</span></div></section>
+<section class="card"><h3>5. Cenários</h3><ul><li><a href="#simulacoes">Simulações</a>: escolha um dos 19 modelos, dê um nome e a primeira competência (AAAA-MM).</li><li><b>Duplicar</b> e mudar um parâmetro: compare em “Comparar simulações” (carga = tributos ÷ receitas).</li><li><a href="#parametros">Parâmetros</a>: alíquotas de 2026 a 2033, fatores dos regimes, prazos, validade da base negativa e catálogo de bases.</li><li><b>+ Mês</b>: copia o mês anterior com variação em %, operações opcionais e notas para deduções documentadas.</li><li>XML do lote: Eventos → Copiar ou Baixar${SITE ? '' : ' (arquivo .xml.txt; renomeie para .xml)'}.</li></ul></section>
+<section class="card"><h3>6. Erros comuns</h3><table class="stack"><thead><tr><th>Ocorrência</th><th>O que fazer</th></tr></thead><tbody>
+<tr><td class="mono">EXISTE_INFO_CONTRIBUINTE</td><td>Transmita: o D-1001 sai primeiro</td></tr>
+<tr><td class="mono">REJEITAR_PERAPUR_FUTURO</td><td>Use “No prazo de cada evento” ou uma data do mês seguinte</td></tr>
+<tr><td class="mono">PERAPUR_FECHADO</td><td>Reabra com o D-1198</td></tr>
+<tr><td class="mono">PAI_CTA_ANALITICA, UNICIDADE_CCTA_VIGENCIA</td><td>Corrija a conta no Plano de contas</td></tr>
+<tr><td class="mono">DV_CNPJ, PREENCH_INFOADQ</td><td>Corrija o adquirente (botão Gerar CNPJ)</td></tr>
+<tr><td class="mono">VALIDAR_VCBSTRIB e IBS</td><td>Apague os valores em “Simular erro de preenchimento”</td></tr>
+<tr><td class="mono">SALDO_DEDUCAO*</td><td>Diminua o uso ou cadastre outra nota</td></tr>
+<tr><td class="mono">EXISTE_PGCC*, EVENTOS_PENDENTES*</td><td>Transmita tudo junto; o D-1199 vai por último</td></tr></tbody></table>
+<p class="sm mut">* Verificações do simulador, não regras oficiais do Anexo II. Nada é enviado à Receita; recibos e retornos são fictícios. Códigos “a conferir” ou “provisório” e as alíquotas de IBS de 2029 em diante são estimativas a confirmar.</p></section></div>`;
+
+// ===================== MODAIS DE EDIÇÃO =====================
+function contaModal(a) {
+  const s = sim(), n = !a; a = a || {cod: '', nome: '', tipo: 'A', cat: 'rec', codBC: '', codTrib: '', doc: false, atv: false};
+  modal(n ? 'Nova conta' : `Conta ${a.cod}`, `<div class="f2"><label class="fld"><span>Código (cCta)</span><input type="text" name="cod" value="${e(a.cod)}"></label><label class="fld"><span>Tipo (indCta)</span><select name="tipo"><option value="A" ${a.tipo === 'A' ? 'selected' : ''}>A · analítica</option><option value="S" ${a.tipo === 'S' ? 'selected' : ''}>S · sintética</option></select></label></div>
+   <label class="fld"><span>Nome</span><input type="text" name="nome" value="${e(a.nome)}"></label>
+   <div class="f2"><label class="fld"><span>Efeito na base</span><select name="cat">${Object.entries(catLbl).map(([k, v]) => `<option value="${k}" ${a.cat === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label class="fld"><span>codBC</span><select name="codBC"><option value="">—</option>${s.par.cat.map(c => `<option value="${e(c.c)}" ${a.codBC === c.c ? 'selected' : ''}>${e(c.c)} · ${e(c.d.slice(0, 60))}</option>`).join('')}</select></label></div>
+   <label class="fld"><span>codTrib (9 dígitos, Tabela 11)</span><input type="text" name="codTrib" inputmode="numeric" maxlength="9" value="${e(a.codTrib || '')}"></label>
+   <label class="chk"><input type="checkbox" name="doc" ${a.doc ? 'checked' : ''}><span>Dedução que exige documento (D-1121)</span></label><label class="chk"><input type="checkbox" name="atv" ${a.atv ? 'checked' : ''}><span>Valor vem das aplicações vinculadas (D-1106)</span></label>
+   <p class="sm mut">Os campos Tipo, Efeito, codBC, D-1121 e D-1106 só valem para contas analíticas.</p>`,
+   `${n ? '' : `<button class="btn dng" type="button" data-a="conta-del" data-k="${e(a.cod)}">Excluir</button>`}<button class="btn" type="button" data-a="modal-x">Cancelar</button><button class="btn pri" type="button" data-a="conta-salvar" data-k="${e(n ? '' : a.cod)}">Salvar</button>`);
+}
+function adqModal(a) {
+  const n = !a; a = a || {nome: '', doc: '', tipo: 'PJR'};
+  modal(n ? 'Novo adquirente' : a.nome, `<label class="fld"><span>Nome</span><input type="text" name="nome" value="${e(a.nome)}"></label><div class="fld"><span>CNPJ ou CPF</span><div class="row"><input type="text" name="doc" style="flex:1" inputmode="numeric" value="${e(fDoc(a.doc))}"><button class="btn" type="button" data-a="adq-gen">Gerar CNPJ</button></div></div><label class="fld"><span>Situação</span><select name="tipo">${Object.entries(TPADQ).filter(([k]) => k !== 'NI').map(([k, v]) => `<option value="${k}" ${a.tipo === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`,
+   `${n ? '' : `<button class="btn dng" type="button" data-a="adq-del" data-id="${a.id}">Excluir</button>`}<button class="btn" type="button" data-a="modal-x">Cancelar</button><button class="btn pri" type="button" data-a="adq-salvar" data-id="${n ? '' : a.id}">Salvar</button>`);
+}
+let OPD = null;
+function kindsDisp(s) { const rg = regsDe(s), ks = []; for (const c of s.par.cat) if (rg.includes(c.r) || c.aliq !== '') for (const k of c.k) if (!ks.includes(k)) ks.push(k); return ks.length ? ks : Object.keys(KIND); }
+function basesDoKind(s, k) { const rg = regsDe(s), used = new Set(s.contas.map(a => a.codBC)); return s.par.cat.filter(c => c.k.includes(k) && (rg.includes(c.r) || used.has(c.c))).sort((a, b) => used.has(b.c) - used.has(a.c)); }
+function opModal(op) {
+  const s = sim();
+  if (op) OPD = clone(op);
+  else { const used = new Set(s.contas.map(a => a.codBC)); const ks = kindsDisp(s); const k = ks.find(k2 => basesDoKind(s, k2).some(c => used.has(c.c))) || ks[0]; OPD = {kind: k, codBC: '', dia: 1, adq: s.adqs[0] ? s.adqs[0].id : '', fin: '11', v: {}}; }
+  if (!OPD.codBC || !basesDoKind(s, OPD.kind).some(c => c.c === OPD.codBC)) OPD.codBC = (basesDoKind(s, OPD.kind)[0] || {}).c || '';
+  desenharOp(!!op);
+}
+function desenharOp(edit) {
+  const s = sim(), K = KIND[OPD.kind], ld = lastDay(s.per), v = OPD.v;
+  const fv = f => v[f] === undefined || v[f] === '' ? '' : (f === 'dias' ? v[f] : fm(v[f]));
+  modal(edit ? 'Editar operação' : 'Nova operação', `<div class="f2"><label class="fld"><span>Tipo de operação</span><select data-o="kind">${kindsDisp(s).map(k => `<option value="${k}" ${k === OPD.kind ? 'selected' : ''}>${KIND[k].ev} · ${KIND[k].nome}</option>`).join('')}</select></label><label class="fld"><span>Base (codBC)</span><select data-o="codBC">${basesDoKind(s, OPD.kind).map(c => `<option value="${e(c.c)}" ${c.c === OPD.codBC ? 'selected' : ''}>${e(c.c)} · ${e(c.d.slice(0, 50))}</option>`).join('')}</select></label></div>
+   <div class="f3"><label class="fld"><span>Dia (1 a ${ld})</span><input type="number" min="1" max="${ld}" data-o="dia" value="${OPD.dia}"></label><label class="fld"><span>Adquirente</span><select data-o="adq">${OPD.kind === 'prog' ? '<option value="">Apostadores (não identificados)</option>' : '<option value="">— sem adquirente —</option>'}${s.adqs.map(a => `<option value="${a.id}" ${a.id === OPD.adq ? 'selected' : ''}>${e(a.nome)}</option>`).join('')}</select></label><label class="fld"><span>Finalidade (finEvt)</span><select data-o="fin"><option value="11" ${OPD.fin === '11' ? 'selected' : ''}>11 · Original</option><option value="31" ${OPD.fin === '31' ? 'selected' : ''}>31 · Devolução</option><option value="41" ${OPD.fin === '41' ? 'selected' : ''}>41 · Cancelamento</option></select></label></div>
+   <div class="f2">${K.cpo.map(([f, n]) => `<label class="fld"><span>${n}</span><input type="text" class="num" inputmode="decimal" data-ov="${f}" value="${fv(f)}" ${f === 'iss' ? 'placeholder="automático"' : f === 'dias' ? 'placeholder="0"' : 'placeholder="0,00"'}></label>`).join('')}</div>
+   ${K.moeda ? `<label class="chk"><input type="checkbox" data-ov="moeda" ${v.moeda ? 'checked' : ''}><span>Operação em moeda estrangeira (indMoedaEstr = 1; sem crédito, art. 197)</span></label>` : ''}${K.emp ? `<label class="chk"><input type="checkbox" data-ov="emp" ${v.emp ? 'checked' : ''}><span>Plano coletivo destinado a empregados (permite crédito, art. 238, parágrafo único)</span></label>` : ''}${K.modal ? `<label class="fld"><span>Modalidade</span><input type="text" data-ov="modal" value="${e(v.modal || '')}"></label>` : ''}
+   <details style="margin:6px 0 10px"><summary class="sm">Simular erro de preenchimento</summary><p class="sm mut">Informe tributos diferentes do cálculo para ver a rejeição (VALIDAR_VCBSTRIB e semelhantes). Deixe vazio para usar o cálculo.</p><div class="f3">${[['xcbs', 'vCBSTrib'], ['xuf', 'vIBSUFTrib'], ['xmun', 'vIBSMunTrib']].map(([f, n]) => `<label class="fld"><span>${n}</span><input type="text" class="num" inputmode="decimal" data-ov="${f}" value="${fv(f)}"></label>`).join('')}</div></details>
+   <div class="card" id="opPrev" style="background:var(--soft);border:0"></div>`,
+   `${edit ? `<button class="btn dng" type="button" data-a="op-del">Excluir</button><button class="btn" type="button" data-a="op-dup">Duplicar</button>` : ''}<button class="btn" type="button" data-a="modal-x">Cancelar</button><button class="btn pri" type="button" data-a="op-salvar">Salvar</button>`);
+  opPrev();
+}
+function opPrev() {
+  const s = sim(), el = $('#opPrev'); if (!el) return;
+  const dia = Math.max(1, Math.min(lastDay(s.per), parseInt(OPD.dia) || 1)), k = opCalc(s, s.per, {...OPD, dia}), b = blocoDe(s, OPD.kind, dia, s.per);
+  el.innerHTML = `<div class="kv"><span>vBCApur</span><span class="r">${fm(k.vbc)}</span><span class="sm mut full">${e(k.memo)}</span><span>CBS ${fp(k.al.cbs)}</span><span class="r">${fm(k.cbs)}</span><span>IBS UF ${fp(k.al.uf)}</span><span class="r">${fm(k.uf)}</span><span>IBS Mun ${fp(k.al.mun)}</span><span class="r">${fm(k.mun)}</span><span class="tt">Crédito do adquirente</span><span class="tt r">${fm(k.credito)}</span><span class="sm mut full">${e(k.mot)} · bloco ${b.sp} (${b.txt}), enviar até ${fD(b.prazo)}</span></div>`;
+}
+function docModal(d) {
+  const s = sim(), n = !d; d = d || {emit: '', cnpj: '', tipo: 'NFS-e', dt: `${s.per}-10`, vOper: '', vDed: '', conta: (s.contas.find(a => a.doc) || {}).cod || '', chave: ''};
+  modal(n ? 'Novo documento' : d.emit, `<label class="fld"><span>Emitente</span><input type="text" name="emit" value="${e(d.emit)}"></label>
+   <div class="f3"><label class="fld"><span>CNPJ do emitente</span><input type="text" name="cnpj" inputmode="numeric" value="${e(fDoc(d.cnpj))}"></label><label class="fld"><span>Tipo</span><select name="tipo">${['NFS-e', 'NF-e', 'CT-e'].map(t => `<option ${t === d.tipo ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label class="fld"><span>Emissão</span><input type="date" name="dt" value="${e(d.dt)}"></label></div>
+   <div class="f3"><label class="fld"><span>Valor da operação</span><input type="text" class="num" inputmode="decimal" name="vOper" value="${d.vOper === '' ? '' : fm(d.vOper)}"></label><label class="fld"><span>Valor dedutível total (vDedTotal)</span><input type="text" class="num" inputmode="decimal" name="vDed" value="${d.vDed === '' ? '' : fm(d.vDed)}"></label><label class="fld"><span>Conta de dedução</span><select name="conta">${s.contas.filter(a => a.tipo === 'A' && a.cat === 'ded').map(a => `<option value="${e(a.cod)}" ${a.cod === d.conta ? 'selected' : ''}>${e(a.cod)} · ${e(a.nome.slice(0, 40))}</option>`).join('')}</select></label></div>
+   <div class="fld"><span>Chave de acesso (chDFe: 50 dígitos na NFS-e, 44 na NF-e e no CT-e)</span><div class="row"><input type="text" name="chave" class="mono" style="flex:1" inputmode="numeric" value="${e(d.chave)}"><button class="btn" type="button" data-a="doc-chave">Gerar</button></div></div>`,
+   `${n ? '' : `<button class="btn dng" type="button" data-a="doc-del" data-id="${d.id}">Excluir</button>`}<button class="btn" type="button" data-a="modal-x">Cancelar</button><button class="btn pri" type="button" data-a="doc-salvar" data-id="${n ? '' : d.id}">Salvar</button>`);
+}
+function usoModal(u) {
+  const s = sim(), n = !u; u = u || {doc: (s.docs[0] || {}).id, conta: (s.docs[0] || {}).conta || '', v: ''};
+  modal(n ? 'Usar documento no mês' : 'Editar uso', `<label class="fld"><span>Documento</span><select name="doc">${s.docs.map(d => `<option value="${d.id}" ${d.id === u.doc ? 'selected' : ''}>${e(d.emit)} · disponível ${fm(dispDoc(s, d, s.per, n ? '__novo' : u.id))}</option>`).join('')}</select></label>
+   <label class="fld"><span>Conta de dedução</span><select name="conta">${s.contas.filter(a => a.tipo === 'A' && a.cat === 'ded').map(a => `<option value="${e(a.cod)}" ${a.cod === u.conta ? 'selected' : ''}>${e(a.cod)} · ${e(a.nome.slice(0, 50))}</option>`).join('')}</select></label>
+   <label class="fld"><span>Valor deduzido neste mês (vDed)</span><input type="text" class="num" inputmode="decimal" name="v" value="${u.v === '' ? '' : fm(u.v)}" placeholder="vazio = todo o disponível"></label>`,
+   `${n ? '' : `<button class="btn dng" type="button" data-a="uso-del" data-id="${u.id}">Excluir</button>`}<button class="btn" type="button" data-a="modal-x">Cancelar</button><button class="btn pri" type="button" data-a="uso-salvar" data-id="${n ? '' : u.id}">Salvar</button>`);
+}
+function catModal(c) {
+  const n = !c; c = c || {c: '', d: '', r: sim().contrib.reg === 'saude' ? 'saude' : sim().contrib.reg, t: 'm', iss: false, gd: true, cr: 'sim', k: ['preco'], art: '', ok: false, aliq: ''};
+  modal(n ? 'Nova base' : `Base ${c.c}`, `<div class="f2"><label class="fld"><span>codBC</span><input type="text" name="c" value="${e(c.c)}"></label><label class="fld"><span>Regime</span><select name="r">${Object.entries(RFAT).map(([k, v]) => `<option value="${k}" ${k === c.r ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
+   <label class="fld"><span>Descrição</span><input type="text" name="d" value="${e(c.d)}"></label>
+   <div class="f3"><label class="fld"><span>Remuneração</span><select name="t"><option value="m" ${c.t === 'm' ? 'selected' : ''}>Margem</option><option value="p" ${c.t === 'p' ? 'selected' : ''}>Preço</option></select></label><label class="fld"><span>Crédito do adquirente</span><select name="cr">${[['sim', 'Integral'], ['prop', 'Proporcional'], ['nao', 'Vedado']].map(([k, v]) => `<option value="${k}" ${c.cr === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label class="fld"><span>Alíquota manual (soma %, opcional)</span><input type="text" class="num" name="aliq" value="${e(c.aliq)}"></label></div>
+   <label class="chk"><input type="checkbox" name="iss" ${c.iss ? 'checked' : ''}><span>Base com ISS (aplica o redutor e exclui o ISS)</span></label><label class="chk"><input type="checkbox" name="gd" ${c.gd ? 'checked' : ''}><span>Tirar IBS/CBS da própria base (divisão por 1 + alíquota)</span></label><label class="chk"><input type="checkbox" name="ok" ${c.ok ? 'checked' : ''}><span>Código confirmado na tabela oficial</span></label>
+   <div class="fld"><span>Eventos transacionais que usam a base</span>${Object.entries(KIND).map(([k, K]) => `<label class="chk"><input type="checkbox" name="k_${k}" ${c.k.includes(k) ? 'checked' : ''}><span>${K.ev} · ${K.nome}</span></label>`).join('')}</div>
+   <label class="fld"><span>Base legal</span><input type="text" name="art" value="${e(c.art)}"></label>`,
+   `${n ? '' : `<button class="btn dng" type="button" data-a="cat-del" data-k="${e(c.c)}">Excluir</button>`}<button class="btn" type="button" data-a="modal-x">Cancelar</button><button class="btn pri" type="button" data-a="cat-salvar" data-k="${e(n ? '' : c.c)}">Salvar</button>`);
+}
+function novaCompModal() {
+  const s = sim(), pers = Object.keys(s.comps).sort(), ult = pers[pers.length - 1], nx = perAdd(ult, 1);
+  modal(`Nova competência: ${perN(nx)}`, `<label class="chk"><input type="radio" name="modo" value="copia" checked><span>Copiar o balancete e as aplicações de ${perN(ult)}</span></label><label class="chk"><input type="radio" name="modo" value="branco"><span>Começar em branco</span></label>
+   <label class="fld"><span>Variação sobre os valores copiados (%)</span><input type="text" class="num" name="var" inputmode="decimal" value="0"></label>
+   <label class="chk"><input type="checkbox" name="ops"><span>Copiar também as operações transacionais</span></label><label class="chk"><input type="checkbox" name="docs" checked><span>Criar documentos D-1121 para as deduções que exigem documento</span></label>
+   ${pers.length > 1 ? `<hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><p class="sm mut">Quer desfazer? A última competência (${perN(ult)}) pode ser excluída se não estiver fechada.</p><button class="btn dng" type="button" data-a="comp-del" ${s.comps[ult].fechada ? 'disabled' : ''}>Excluir ${perN(ult)}</button>` : ''}`,
+   `<button class="btn" type="button" data-a="modal-x">Cancelar</button><button class="btn pri" type="button" data-a="comp-criar">Criar ${perN(nx)}</button>`);
+}
+function xmlModal(title, xml, nome) {
+  modal(title, `<pre>${e(xml)}</pre><div class="row" style="margin-top:10px">${btnArq(nome, 'xml-modal')}</div>`);
+  $('#modal').dataset.xml = xml;
+}
+
+// ===================== AÇÕES =====================
+const ACT = {};
+ACT['modal-x'] = () => fechar();
+ACT['modal-bg'] = (el, ev) => { if (ev.target === el) fechar(); };
+ACT['pend-ok'] = () => { const f = PEND; fechar(); if (f) f(); };
+ACT.comp = el => { sim().per = el.dataset.p; salvar(); render(); };
+ACT.tpl = el => { TPLSEL = el.dataset.t; $$('.tpl button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === TPLSEL)); const n = $('#nsNome'); if (n) n.value = TPL.find(t => t.id === TPLSEL).nome; };
+ACT['sim-criar'] = () => { const ini = ($('#nsIni') || {}).value || '2027-01'; if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ini)) { toast('Use o formato AAAA-MM, por exemplo 2027-01'); return; } const s = novaSim(TPLSEL, ($('#nsNome') || {}).value || '', ini); S.sims.push(s); S.cur = s.id; AP = null; touch(); location.hash = '#painel'; render(); toast('Simulação criada'); };
+ACT['sim-abrir'] = el => { S.cur = el.dataset.id; AP = null; salvar(); location.hash = '#painel'; render(); };
+ACT['sim-dup'] = el => { const o = S.sims.find(x => x.id === el.dataset.id), c = clone(o); c.id = uid(); c.nome = o.nome + ' (cópia)'; c.ex = false; S.sims.push(c); S.cur = c.id; AP = null; touch(); render(); toast('Simulação duplicada e aberta'); };
+ACT['sim-ren'] = el => { const o = S.sims.find(x => x.id === el.dataset.id); modal('Renomear', `<label class="fld"><span>Nome</span><input type="text" name="nome" value="${e(o.nome)}"></label>`, `<button class="btn" type="button" data-a="modal-x">Cancelar</button><button class="btn pri" type="button" data-a="sim-ren-ok" data-id="${o.id}">Salvar</button>`); };
+ACT['sim-ren-ok'] = el => { const o = S.sims.find(x => x.id === el.dataset.id); o.nome = mv('nome').trim() || o.nome; o.upd = Date.now(); o.ex = false; fechar(); salvar(o); render(); };
+ACT['sim-del'] = el => { const id = el.dataset.id, o = S.sims.find(x => x.id === id); if (S.sims.length === 1) { toast('Mantenha ao menos uma simulação'); return; } confirmar(`Excluir “${e(o.nome)}”? Isso apaga meses, eventos e parâmetros dela.`, 'Excluir', () => { S.sims = S.sims.filter(x => x.id !== id); if (S.cur === id) S.cur = S.sims[0].id; AP = null; salvar(); apagarNuvem(id); render(); toast('Simulação excluída'); }); };
+ACT['sim-exp'] = el => { const o = S.sims.find(x => x.id === el.dataset.id), txt = JSON.stringify(o, null, 1); modal(`Exportar ${o.nome}`, `<p class="sm mut">${(txt.length / 1024).toFixed(0)} KB. Guarde o arquivo para reabrir em outro aparelho pela importação.</p><div class="row">${btnArq(`DeRE_sim_${o.nome.replace(/[^\p{L}\d]+/gu, '_')}.json`, 'xml-modal')}</div>`); $('#modal').dataset.xml = txt; };
+ACT['sim-imp'] = () => importar(($('#impTxt') || {}).value || '');
+function importar(txt) {
+  try { const o = JSON.parse(txt); const arr = Array.isArray(o) ? o : o.sims ? o.sims : [o]; let n = 0;
+    for (const x of arr) { if (!x || !x.contrib || !x.comps || !x.contas) continue; x.id = S.sims.some(y => y.id === x.id) ? uid() : (x.id || uid()); x.par = Object.assign(defPar(), x.par || {}); x.ex = false; x.upd = Date.now(); S.sims.push(x); S.cur = x.id; n++; }
+    if (!n) throw new Error('nenhuma simulação válida'); AP = null; touch(); render(); toast(`${n} simulação(ões) importada(s)`);
+  } catch (err) { toast('JSON inválido: ' + err.message); }
+}
+ACT['gen-cnpj'] = () => { sim().contrib.cnpj = rndCnpj(); touch(); render(); };
+ACT['conta-nova'] = () => contaModal(null);
+ACT['conta-edit'] = el => contaModal(contaOf(sim(), el.dataset.k));
+ACT['conta-salvar'] = el => {
+  const s = sim(), old = el.dataset.k, cod = mv('cod').trim();
+  if (!cod) { toast('Informe o código'); return; }
+  if (cod !== old && contaOf(s, cod)) { toast('Já existe uma conta com esse código'); return; }
+  const a = old ? contaOf(s, old) : {}; Object.assign(a, {cod, nome: mv('nome').trim() || cod, tipo: mv('tipo'), cat: mv('cat'), codBC: mv('codBC'), codTrib: dig(mv('codTrib')), doc: mv('doc'), atv: mv('atv')});
+  if (a.tipo === 'S') { delete a.cat; a.codBC = ''; a.codTrib = ''; a.doc = false; a.atv = false; }
+  if (!old) s.contas.push(a);
+  else if (old !== cod) for (const C of Object.values(s.comps)) { if (old in C.bal) { C.bal[cod] = C.bal[old]; delete C.bal[old]; } C.usos.forEach(u => { if (u.conta === old) u.conta = cod; }); C.ativos.forEach(t => { if (t.conta === old) t.conta = cod; }); s.docs.forEach(d => { if (d.conta === old) d.conta = cod; }); }
+  fechar(); touch(); render();
+};
+ACT['conta-del'] = el => { const s = sim(), k = el.dataset.k; confirmar(`Excluir a conta ${e(k)} e os valores dela em todos os meses?`, 'Excluir', () => { s.contas = s.contas.filter(a => a.cod !== k); Object.values(s.comps).forEach(C => delete C.bal[k]); touch(); render(); }); };
+ACT['bal-copiar'] = () => { const s = sim(), pers = Object.keys(s.comps).sort(), i = pers.indexOf(s.per); if (i < 1) { toast('Não há mês anterior'); return; } const P = s.comps[pers[i - 1]], C = compOf(s); C.bal = clone(P.bal); C.ativos = P.ativos.map(t => ({...t, id: uid(), sIni: r2(pn(t.sIni) + pn(t.rend) - pn(t.liq))})); touch(); render(); toast(`Valores de ${perN(pers[i - 1])} copiados`); };
+ACT['bal-zerar'] = () => confirmar('Zerar todos os valores do balancete desta competência?', 'Zerar', () => { compOf().bal = {}; touch(); render(); });
+ACT['atv-novo'] = () => { const s = sim(), a = s.contas.find(x => x.tipo === 'A' && x.atv); compOf(s).ativos.push({id: uid(), cod: 'ATIVO-' + (compOf(s).ativos.length + 1), desc: 'Novo ativo garantidor', conta: a ? a.cod : '', sIni: 0, rend: 0, liq: 0}); touch(); render(); };
+ACT['atv-del'] = el => { const C = compOf(); C.ativos = C.ativos.filter(t => t.id !== el.dataset.id); touch(); render(); };
+ACT['op-filtro'] = el => { OPF = el.dataset.v; render(); };
+ACT['op-nova'] = () => opModal(null);
+ACT['op-edit'] = el => opModal(compOf().ops.find(o => o.id === el.dataset.id));
+ACT['op-salvar'] = () => {
+  const s = sim(), C = compOf(s), ld = lastDay(s.per); const dia = parseInt(OPD.dia);
+  if (!(dia >= 1 && dia <= ld)) { toast(`Dia deve estar entre 1 e ${ld}`); return; }
+  OPD.dia = dia; if (!OPD.codBC) { toast('Escolha a base (codBC)'); return; }
+  if (OPD.id) { const i = C.ops.findIndex(o => o.id === OPD.id); C.ops[i] = clone(OPD); } else C.ops.push({...clone(OPD), id: uid()});
+  fechar(); touch(); render();
+};
+ACT['op-del'] = () => { const C = compOf(); C.ops = C.ops.filter(o => o.id !== OPD.id); fechar(); touch(); render(); };
+ACT['op-dup'] = () => { const C = compOf(); C.ops.push({...clone(OPD), id: uid()}); fechar(); touch(); render(); toast('Operação duplicada'); };
+ACT['op-gerar'] = () => modal('Gerar operações de exemplo', `<label class="fld"><span>Quantas operações?</span><input type="number" name="n" min="1" max="2000" value="20"></label><p class="sm mut">Usa as bases do seu plano de contas, os adquirentes cadastrados (cria três se faltar) e valores aleatórios plausíveis. Bom para testar volume, blocos e chAgrup.</p>`, `<button class="btn" type="button" data-a="modal-x">Cancelar</button><button class="btn pri" type="button" data-a="op-gerar-ok">Gerar</button>`);
+ACT['op-gerar-ok'] = () => { const n = Math.max(1, Math.min(2000, parseInt(mv('n')) || 20)); fechar(); gerarOps(sim(), n); touch(); render(); toast(`${n} operações geradas`); };
+function gerarOps(s, n) {
+  const C = compOf(s), ld = lastDay(s.per), used = new Set(s.contas.map(a => a.codBC));
+  let pares = s.par.cat.filter(c => used.has(c.c)).flatMap(c => c.k.map(k => [k, c.c]));
+  if (!pares.length) pares = kindsDisp(s).map(k => [k, (basesDoKind(s, k)[0] || {}).c]).filter(p => p[1]);
+  if (s.adqs.filter(a => a.tipo !== 'PF').length < 3) for (const [nm, tp] of [['Alfa Comércio Ltda.', 'PJR'], ['Beta Indústria S.A.', 'PJR'], ['Gama Serviços ME', 'PJS']]) s.adqs.push({id: uid(), nome: nm, doc: rndCnpj(), tipo: tp});
+  const R = (a, b) => a + Math.random() * (b - a), rr = (a, b, m = 100) => Math.round(R(a, b) / m) * m;
+  for (let i = 0; i < n; i++) {
+    const [k, cod] = pares[Math.floor(Math.random() * pares.length)], adq = s.adqs[Math.floor(Math.random() * s.adqs.length)];
+    let v;
+    if (k === 'cred') { const p = rr(50e3, 5e6, 1000); v = {principal: p, juros: r2(p * R(0.011, 0.035)), selic: r2(p * 0.0095)}; }
+    else if (k === 'antec') { const f = rr(20e3, 800e3, 100), d = Math.round(R(15, 120)); v = {face: f, dias: d, desagio: r2(f * R(0.022, 0.04) * d / 30), curva: r2(f * 0.0105 * d / 30)}; }
+    else if (k === 'seguro' || k === 'saude') v = {valor: rr(10e3, 900e3), emp: 1};
+    else if (k === 'prog') { const a = rr(1e6, 2e7, 1000); v = {valor: a, premios: r2(a * 0.7), destin: r2(a * 0.12), modal: 'Apostas de quota fixa'}; }
+    else v = {valor: rr(500, 60e3, 10)};
+    C.ops.push({id: uid(), dia: 1 + Math.floor(Math.random() * ld), adq: k === 'prog' ? '' : adq.id, kind: k, codBC: cod, fin: '11', v});
+  }
+}
+ACT['adq-novo'] = () => adqModal(null);
+ACT['adq-edit'] = el => adqModal(adqOf(sim(), el.dataset.id));
+ACT['adq-gen'] = () => { const i = $('#modal [name="doc"]'); if (i) i.value = fDoc(rndCnpj()); };
+ACT['adq-salvar'] = el => { const s = sim(), id = el.dataset.id, d = dig(mv('doc')); if (!mv('nome').trim()) { toast('Informe o nome'); return; } const a = id ? adqOf(s, id) : {id: uid()}; Object.assign(a, {nome: mv('nome').trim(), doc: d, tipo: mv('tipo')}); if (!id) s.adqs.push(a); fechar(); touch(); render(); if (!docOk(d)) toast('Atenção: documento com DV inválido, o evento será rejeitado'); };
+ACT['adq-del'] = el => { const s = sim(), id = el.dataset.id; if (Object.values(s.comps).some(C => C.ops.some(o => o.adq === id))) { toast('Há operações com este adquirente'); return; } s.adqs = s.adqs.filter(a => a.id !== id); fechar(); touch(); render(); };
+ACT['doc-novo'] = () => docModal(null);
+ACT['doc-edit'] = el => docModal(sim().docs.find(d => d.id === el.dataset.id));
+ACT['doc-chave'] = () => { const s = sim(), c = dig(mv('cnpj')) || rndCnpj(); const i = $('#modal [name="chave"]'); if (i) i.value = chaveDFe(mv('tipo'), c, mv('dt') || `${s.per}-10`, ++s.seq.doc, s.contrib.mun); };
+ACT['doc-salvar'] = el => {
+  const s = sim(), id = el.dataset.id; if (!mv('emit').trim()) { toast('Informe o emitente'); return; }
+  const d = id ? s.docs.find(x => x.id === id) : {id: uid()}; const cn = dig(mv('cnpj')) || rndCnpj();
+  Object.assign(d, {emit: mv('emit').trim(), cnpj: cn, tipo: mv('tipo'), dt: mv('dt') || `${s.per}-10`, vOper: r2(pn(mv('vOper'))), vDed: r2(pn(mv('vDed')) || pn(mv('vOper'))), conta: mv('conta'), chave: dig(mv('chave')) || chaveDFe(mv('tipo'), cn, mv('dt') || `${s.per}-10`, ++s.seq.doc, s.contrib.mun)});
+  if (!id) s.docs.push(d); fechar(); touch(); render();
+};
+ACT['doc-del'] = el => { const s = sim(), id = el.dataset.id; if (Object.values(s.comps).some(C => C.usos.some(u => u.doc === id))) { toast('Documento já usado em algum mês: exclua os usos antes'); return; } s.docs = s.docs.filter(d => d.id !== id); fechar(); touch(); render(); };
+ACT['uso-novo'] = () => usoModal(null);
+ACT['uso-edit'] = el => usoModal(compOf().usos.find(u => u.id === el.dataset.id));
+ACT['uso-salvar'] = el => { const s = sim(), C = compOf(s), id = el.dataset.id, d = s.docs.find(x => x.id === mv('doc')); if (!d) return; const u = id ? C.usos.find(x => x.id === id) : {id: uid()}; const disp = dispDoc(s, d, s.per, id || '__novo'); Object.assign(u, {doc: d.id, conta: mv('conta'), v: mv('v').trim() === '' ? Math.max(0, disp) : r2(pn(mv('v')))}); if (!id) C.usos.push(u); fechar(); touch(); render(); };
+ACT['uso-del'] = el => { const C = compOf(); C.usos = C.usos.filter(u => u.id !== el.dataset.id); fechar(); touch(); render(); };
+ACT.modo = el => { MODO = el.dataset.v; render(); };
+ACT['ev-validar'] = () => { const s = sim(), r = transmitir(s, s.per, MODO, DTFIXA, true); LAST = {per: s.per, sid: s.id, val: 1, res: r.res}; render(); toast(r.res.every(x => x.ok) ? 'Nenhum erro encontrado' : `${r.res.filter(x => !x.ok).length} evento(s) com erro`); };
+ACT['ev-transmitir'] = () => { const s = sim(); AP = null; const r = transmitir(s, s.per, MODO, DTFIXA, false); LAST = {per: s.per, sid: s.id, lote: r.lote, res: r.res}; touch(); render(); const ok = r.res.filter(x => x.ok).length; toast(`Lote ${r.lote}: ${ok} processado(s), ${r.res.length - ok} rejeitado(s)`); };
+ACT['ev-xml'] = el => { const s = sim(), x = listaEventos(s, s.per).find(y => y.k === el.dataset.k); xmlModal(`${x.ev} · XML do evento`, `<?xml version="1.0" encoding="UTF-8"?>\n` + xmlEvento(s, s.per, x).replace(/^ {2}/gm, ''), `${x.ev}_${s.per}${XE}`); };
+ACT['ev-ret'] = el => { const s = sim(), x = listaEventos(s, s.per).find(y => y.k === el.dataset.k); xmlModal(`Retorno do ${x.ev}`, xmlRetorno(s, s.per, x), `retorno_${x.ev}_${s.per}${XE}`); };
+ACT['ev-lote'] = el => { const s = sim(), L = listaEventos(s, s.per).filter(x => x.status !== 'ok'), txt = xmlLote(s, s.per, L.length ? L : listaEventos(s, s.per)); el.dataset.mode === 'dl' ? baixar(el.dataset.nome, txt) : copiar(txt); };
+ACT['xml-modal'] = el => { const t = $('#modal').dataset.xml || ''; el.dataset.mode === 'dl' ? baixar(el.dataset.nome, t) : copiar(t); };
+ACT['csv-apur'] = el => { const s = sim(), R = ap()[s.per]; const L = [['codBC', 'descricao', 'receitas', 'transicao', 'deducoes', 'iss', 'resultado', 'bcn_gerada', 'bcn_usada', 'vbc_cbs', 'vbc_ibs', 'cbs', 'ibs_uf', 'ibs_mun', 'total'].join(';')];
+  for (const B of Object.values(R.b)) L.push([B.cod, `"${B.c.d.replace(/"/g, "'")}"`, ...[B.g.rec, B.g.trans, B.g.ded, B.iss, B.bruta, B.ger, B.usd, B.vbcC, B.vbcI, B.cbs, B.uf, B.mun, B.trib].map(v => fm(v).replace(/\./g, ''))].join(';'));
+  const t = L.join('\n'); el.dataset.mode === 'dl' ? baixar(el.dataset.nome, t) : copiar(t); };
+ACT['ev-reabrir'] = () => confirmar('Enviar o D-1198 para reabrir esta competência? O fechamento atual deixa de valer e será preciso fechar de novo.', 'Reabrir', () => { const s = sim(), r = reabrir(s, s.per); touch(); render(); toast('Reaberta: recibo ' + r); });
+ACT['comp-criar'] = () => {
+  const s = sim(), pers = Object.keys(s.comps).sort(), ult = pers[pers.length - 1], nx = perAdd(ult, 1), P = s.comps[ult], C = novaComp(nx), f = 1 + pn(mv('var')) / 100;
+  if ((($('#modal [name="modo"]:checked') || {}).value || 'copia') === 'copia') {
+    for (const [k, v] of Object.entries(P.bal)) C.bal[k] = r2(pn(v) * f);
+    C.ativos = P.ativos.map(t => ({...t, id: uid(), sIni: r2(pn(t.sIni) + pn(t.rend) - pn(t.liq)), rend: r2(pn(t.rend) * f), liq: r2(pn(t.liq) * f)}));
+    if (mv('ops')) C.ops = P.ops.map(o => ({...clone(o), id: uid(), dia: Math.min(o.dia, lastDay(nx)), v: Object.fromEntries(Object.entries(o.v).map(([k, v]) => [k, typeof v === 'number' && k !== 'dias' && k !== 'moeda' && k !== 'emp' ? r2(v * f) : v]))}));
+    if (mv('docs')) for (const a of s.contas.filter(x => x.tipo === 'A' && x.cat === 'ded' && x.doc)) { const v = r2(pn(C.bal[a.cod])); if (!v) continue; const cn = rndCnpj(), dt = `${nx}-${pad(Math.min(25, lastDay(nx)))}`; const d = {id: uid(), emit: `Fornecedor de ${a.nome.toLowerCase().slice(0, 40)}`, cnpj: cn, tipo: 'NFS-e', dt, vOper: v, vDed: v, conta: a.cod, chave: chaveDFe('NFS-e', cn, dt, ++s.seq.doc, s.contrib.mun)}; s.docs.push(d); C.usos.push({id: uid(), doc: d.id, conta: a.cod, v}); }
+  }
+  s.comps[nx] = C; s.per = nx; fechar(); touch(); render(); toast(`${perN(nx)} criada`);
+};
+ACT['comp-del'] = () => { const s = sim(), pers = Object.keys(s.comps).sort(), ult = pers[pers.length - 1]; fechar(); confirmar(`Excluir ${perN(ult)} com balancete, operações e eventos?`, 'Excluir', () => { delete s.comps[ult]; if (s.per === ult) s.per = pers[pers.length - 2]; touch(); render(); }); };
+ACT['par-reset'] = () => confirmar('Restaurar alíquotas, fatores, prazos e catálogo de bases padrão nesta simulação?', 'Restaurar', () => { sim().par = defPar(); touch(); render(); });
+ACT['cat-nova'] = () => catModal(null);
+ACT['cat-edit'] = el => catModal(catOf(sim(), el.dataset.k));
+ACT['cat-salvar'] = el => {
+  const s = sim(), old = el.dataset.k, c = mv('c').trim(); if (!c) { toast('Informe o codBC'); return; }
+  if (c !== old && catOf(s, c)) { toast('Esse codBC já existe'); return; }
+  const o = old ? catOf(s, old) : {}; Object.assign(o, {c, d: mv('d').trim() || c, r: mv('r'), t: mv('t'), iss: mv('iss'), gd: mv('gd'), cr: mv('cr'), ok: mv('ok'), art: mv('art'), aliq: mv('aliq').trim(), k: Object.keys(KIND).filter(k => mv('k_' + k))});
+  if (!old) s.par.cat.push(o); else if (old !== c) { s.contas.forEach(a => { if (a.codBC === old) a.codBC = c; }); Object.values(s.comps).forEach(C => C.ops.forEach(op => { if (op.codBC === old) op.codBC = c; })); }
+  fechar(); touch(); render();
+};
+ACT['cat-del'] = el => { const s = sim(), k = el.dataset.k; if (s.contas.some(a => a.codBC === k)) { toast('Base usada no plano de contas'); return; } s.par.cat = s.par.cat.filter(c => c.c !== k); fechar(); touch(); render(); };
+
+// ===================== EVENTOS DO DOCUMENTO =====================
+function rerenderKeep() { setTimeout(() => { const k = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null; render(); if (k) { const el = document.querySelector(`[data-key="${CSS.escape(k)}"]`); if (el) el.focus(); } }, 0); }
+document.addEventListener('click', ev => { const el = ev.target.closest('[data-a]'); if (!el) return; const f = ACT[el.dataset.a]; if (f) { if (el.tagName === 'A') ev.preventDefault(); f(el, ev); } });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && $('#modal').innerHTML) fechar(); });
+document.addEventListener('input', ev => {
+  const t = ev.target;
+  if (t.dataset.o || t.dataset.ov) { if (!OPD) return; if (t.dataset.o) { OPD[t.dataset.o] = t.value; if (t.dataset.o === 'kind' || t.dataset.o === 'codBC') { if (t.dataset.o === 'kind') { OPD.codBC = ''; OPD.v = {}; const b = basesDoKind(sim(), OPD.kind); OPD.codBC = (b[0] || {}).c || ''; if (OPD.kind === 'prog') OPD.adq = ''; } desenharOp(!!OPD.id); return; } }
+    else { const f = t.dataset.ov; OPD.v[f] = t.type === 'checkbox' ? (t.checked ? 1 : 0) : (f === 'modal' ? t.value : (t.value.trim() === '' ? '' : (f === 'dias' ? parseInt(t.value) || 0 : pn(t.value)))); }
+    opPrev(); }
+});
+document.addEventListener('change', ev => {
+  const t = ev.target, s = sim(); if (!s) return;
+  if (t.id === 'selSim') { S.cur = t.value; AP = null; salvar(); render(); return; }
+  if (t.id === 'selComp') { s.per = t.value; salvar(); render(); return; }
+  if (t.id === 'impFile') { const f = t.files && t.files[0]; if (f) f.text().then(importar); return; }
+  const c = t.dataset.c; if (!c) return;
+  const C = compOf(s);
+  if (c === 'contrib') { const f = t.dataset.f; let v = t.value; if (f === 'cnpj' || f === 'mun') v = dig(v); if (f === 'iss') v = pn(v); if (f === 'uf') v = v.toUpperCase(); s.contrib[f] = v; if (f === 'reg') s.contrib.ativ = s.contrib.ativ.filter(a => (ATIV.find(x => x[0] === a) || [])[2] === v); }
+  else if (c === 'ativ') { const a = s.contrib.ativ; if (t.checked) { if (!a.includes(t.value)) a.push(t.value); } else s.contrib.ativ = a.filter(x => x !== t.value); }
+  else if (c === 'ref') s.ref = t.value;
+  else if (c === 'bal') { if (C.fechada) return; const v = pn(t.value); if (v) C.bal[t.dataset.k] = r2(v); else delete C.bal[t.dataset.k]; }
+  else if (c === 'issov') { if (C.fechada) return; if (t.value.trim() === '') delete C.iss[t.dataset.k]; else C.iss[t.dataset.k] = r2(pn(t.value)); }
+  else if (c === 'atv') { const a = C.ativos.find(x => x.id === t.dataset.id); if (!a) return; const f = t.dataset.f; a[f] = ['sIni', 'rend', 'liq'].includes(f) ? r2(pn(t.value)) : t.value; }
+  else if (c === 'bcnoff') { if (t.checked) delete C.bcnOff[t.dataset.k]; else C.bcnOff[t.dataset.k] = 1; }
+  else if (c === 'dtfixa') { DTFIXA = t.value; render(); return; }
+  else if (c === 'par') s.par.anos[t.dataset.y][t.dataset.f] = pn(t.value);
+  else if (c === 'fat') s.par.fat[t.dataset.f] = pn(t.value);
+  else if (c === 'fatTeste') s.par.fatTeste = t.checked ? 1 : 0;
+  else if (c === 'parn') s.par[t.dataset.f] = Math.max(1, parseInt(t.value) || 1);
+  touch(); rerenderKeep();
+});
+$('#btnNovaComp').addEventListener('click', novaCompModal);
+
+// ===================== INÍCIO =====================
+(function init() {
+  let ok = false;
+  try { const raw = localStorage.getItem(LS); if (raw) { const o = JSON.parse(raw); if (o && Array.isArray(o.sims) && o.sims.length) { S = o; ok = true; } } } catch (err) {}
+  if (!ok) { const a = novaSim('factoring', 'Factoring · exemplo'), b = novaSim('saude', 'Operadora de saúde · exemplo'), c = novaSim('banco', 'Banco múltiplo · exemplo'); [a, b, c].forEach(x => x.ex = true); S = {cur: a.id, sims: [a, b, c]}; }
+  for (const x of S.sims) x.par = Object.assign(defPar(), x.par || {});
+  if (!S.sims.some(x => x.id === S.cur)) S.cur = S.sims[0].id;
+  setSave(ok ? 'Salvo neste navegador' : 'Exemplos carregados');
+  route(); window.addEventListener('hashchange', route);
+  iniciarNuvem();
+})();
+
+}
+</script>
+</body>
+</html>
